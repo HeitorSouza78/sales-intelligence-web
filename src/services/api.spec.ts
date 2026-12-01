@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
+  createWebhook,
+  deleteWebhook,
   fetchMeetingById,
   fetchMeetings,
+  fetchWebhooks,
   loginUser,
   logoutUser,
   registerUser,
   requestUploadUrl,
+  testWebhook,
+  updateWebhook,
   uploadVideoToS3,
 } from './api';
 import {
@@ -288,6 +293,126 @@ describe('api client & single-flight refresh interceptor', () => {
         },
         body: file,
       }),
+    );
+  });
+
+  it('webhooks API: lista, cria (com secret), atualiza, testa e exclui endpoints autenticados', async () => {
+    setAuthTokens('access-1', 'refresh-1');
+
+    // GET /integrations/webhooks
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse([
+        {
+          id: 'wh-1',
+          name: 'Zapier CRM',
+          url: 'https://hooks.zapier.com/hooks/catch/1/2/',
+          secretPreview: 'whsec_...abcd',
+          events: ['MEETING_COMPLETED'],
+          complianceThreshold: 70,
+          isActive: true,
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+          deliveries: [],
+        },
+      ]),
+    );
+    const list = await fetchWebhooks();
+    expect(list).toHaveLength(1);
+    expect(list[0].secretPreview).toBe('whsec_...abcd');
+
+    // POST /integrations/webhooks
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          id: 'wh-2',
+          name: 'Slack Alerta',
+          url: 'https://hooks.slack.com/services/T/B/X',
+          secret: 'f'.repeat(64),
+          secretPreview: 'whsec_...ffff',
+          events: ['LOW_COMPLIANCE_ALERT'],
+          complianceThreshold: 65,
+          isActive: true,
+          createdAt: '2026-12-01T10:05:00Z',
+          updatedAt: '2026-12-01T10:05:00Z',
+        },
+        201,
+      ),
+    );
+    const created = await createWebhook({
+      name: 'Slack Alerta',
+      url: 'https://hooks.slack.com/services/T/B/X',
+      events: ['LOW_COMPLIANCE_ALERT'],
+      complianceThreshold: 65,
+    });
+    expect(created.secret).toBe('f'.repeat(64));
+
+    // PATCH /integrations/webhooks/:id
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'wh-2',
+        name: 'Slack Alerta',
+        url: 'https://hooks.slack.com/services/T/B/X',
+        secretPreview: 'whsec_...ffff',
+        events: ['LOW_COMPLIANCE_ALERT'],
+        complianceThreshold: 65,
+        isActive: false,
+        createdAt: '2026-12-01T10:05:00Z',
+        updatedAt: '2026-12-01T10:06:00Z',
+      }),
+    );
+    const updated = await updateWebhook('wh-2', { isActive: false });
+    expect(updated.isActive).toBe(false);
+
+    // POST /integrations/webhooks/:id/test
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        deliveryId: 'del-1',
+        event: 'WEBHOOK_TEST',
+        success: true,
+        statusCode: 200,
+        errorMessage: null,
+        durationMs: 142,
+      }),
+    );
+    const testResult = await testWebhook('wh-2');
+    expect(testResult.success).toBe(true);
+    expect(testResult.durationMs).toBe(142);
+
+    // DELETE /integrations/webhooks/:id
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(deleteWebhook('wh-2')).resolves.toBeUndefined();
+  });
+
+  it('webhooks API: propaga erro 400 (anti-SSRF) e trata 429 no teste', async () => {
+    setAuthTokens('access-1', 'refresh-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        { message: 'Apenas URLs HTTPS são permitidas para webhooks.' },
+        400,
+      ),
+    );
+    await expect(
+      createWebhook({
+        name: 'Inseguro',
+        url: 'http://127.0.0.1/hook',
+        events: ['MEETING_COMPLETED'],
+      }),
+    ).rejects.toThrow('Apenas URLs HTTPS são permitidas para webhooks.');
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    await expect(testWebhook('wh-1')).rejects.toThrow(
+      'Muitos testes disparados em sequência. Aguarde um instante.',
+    );
+  });
+
+  it('traduz erros crus de rede (Failed to fetch) para mensagem amigável em português', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await expect(
+      loginUser({ email: 'ana@empresa.com', password: 'Password123' }),
+    ).rejects.toThrow(
+      'Não foi possível conectar ao servidor. Verifique sua conexão ou tente novamente em instantes.',
     );
   });
 });

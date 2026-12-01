@@ -1,11 +1,140 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #4f46e5;
+    outline: 2px solid #6366f1;
     outline-offset: 2px;
+  }
+}
+
+/* Textura dot-grid sutil com máscara radial para o painel escuro */
+.auth-dot-grid {
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.1) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  mask-image: radial-gradient(
+    ellipse 85% 80% at 50% 45%,
+    black 30%,
+    transparent 100%
+  );
+}
+
+/* Textura dot-grid quase imperceptível para o painel direito claro */
+.auth-dot-grid-light {
+  background-image: radial-gradient(
+    rgba(15, 23, 42, 0.065) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}
+
+/* Spotlight sutil que segue o cursor via CSS vars (sem re-render React) */
+.auth-spotlight {
+  background: radial-gradient(
+    520px circle at var(--spot-x, 38%) var(--spot-y, 46%),
+    rgba(124, 58, 237, 0.14),
+    transparent 62%
+  );
+}
+
+/* Animação suave da waveform de áudio */
+@keyframes auth-wave {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.auth-wave-bar {
+  transform-origin: center;
+  animation: auth-wave 1.6s ease-in-out infinite;
+}
+
+/* Crossfade suave entre Login e Cadastro / troca de cenário */
+@keyframes auth-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-fade-in {
+  animation: auth-fade-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Feedback sutil de erro de autenticação */
+@keyframes auth-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.auth-error-shake {
+  animation: auth-shake 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Barra de progresso da rotação automática de cenários */
+@keyframes auth-progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.auth-scenario-progress {
+  transform-origin: left;
+  animation: auth-progress-fill 4500ms linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-wave-bar,
+  .auth-fade-in,
+  .auth-error-shake,
+  .auth-scenario-progress {
+    animation: none !important;
+  }
+
+  .auth-spotlight {
+    display: none;
   }
 }

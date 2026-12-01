@@ -12,6 +12,19 @@ import {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const SESSION_EXPIRED_MESSAGE = 'Sua sessão expirou. Faça login novamente.';
+export const NETWORK_ERROR_MESSAGE =
+  'Não foi possível conectar ao servidor. Verifique sua conexão ou tente novamente em instantes.';
+
+async function apiFetch(
+  input: string,
+  init?: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new Error(NETWORK_ERROR_MESSAGE);
+  }
+}
 
 export type UserRole = 'SELLER' | 'MANAGER';
 export type UserPlan = 'BASIC' | 'ENTERPRISE';
@@ -41,6 +54,69 @@ export interface MeetingListItem {
   title: string;
   status: MeetingStatus;
   createdAt: string;
+  complianceScore?: number | { score: number } | null;
+  meetingType?: MeetingAnalysisType | null;
+  type?: MeetingAnalysisType | null;
+  actionItemsCount?: number;
+}
+
+export type WebhookSubscribableEvent =
+  | 'MEETING_COMPLETED'
+  | 'LOW_COMPLIANCE_ALERT';
+
+export type WebhookEventType = WebhookSubscribableEvent | 'WEBHOOK_TEST';
+
+export interface WebhookDeliverySummary {
+  id: string;
+  meetingId: string | null;
+  event: WebhookEventType | string;
+  statusCode: number | null;
+  success: boolean;
+  errorMessage: string | null;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface WebhookEndpointItem {
+  id: string;
+  name: string;
+  url: string;
+  secretPreview: string;
+  events: WebhookSubscribableEvent[];
+  complianceThreshold: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  deliveries?: WebhookDeliverySummary[];
+}
+
+export interface CreatedWebhookEndpoint extends WebhookEndpointItem {
+  secret: string;
+}
+
+export interface CreateWebhookInput {
+  name: string;
+  url: string;
+  events: WebhookSubscribableEvent[];
+  complianceThreshold?: number;
+  isActive?: boolean;
+}
+
+export interface UpdateWebhookInput {
+  name?: string;
+  url?: string;
+  events?: WebhookSubscribableEvent[];
+  complianceThreshold?: number;
+  isActive?: boolean;
+}
+
+export interface WebhookTestResult {
+  deliveryId: string | null;
+  event: WebhookEventType;
+  success: boolean;
+  statusCode: number | null;
+  errorMessage: string | null;
+  durationMs: number;
 }
 
 export interface MeetingDetailResponse {
@@ -142,7 +218,7 @@ async function authFetch(path: string, init: RequestInit = {}): Promise<Response
     return headers;
   };
 
-  let res = await fetch(`${API_BASE_URL}${path}`, {
+  let res = await apiFetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: buildHeaders(token),
   });
@@ -159,7 +235,7 @@ async function authFetch(path: string, init: RequestInit = {}): Promise<Response
       throw new Error(SESSION_EXPIRED_MESSAGE);
     }
 
-    res = await fetch(`${API_BASE_URL}${path}`, {
+    res = await apiFetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers: buildHeaders(refreshedToken),
     });
@@ -178,7 +254,7 @@ export async function registerUser(input: {
   email: string;
   password: string;
 }): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE_URL}/auth/register`, {
+  const res = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -208,7 +284,7 @@ export async function loginUser(input: {
   email: string;
   password: string;
 }): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE_URL}/auth/login`, {
+  const res = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -329,4 +405,112 @@ export function extractTypeFromNotes(
     /Categoria:\s*(DEMO|NEGOTIATION|FOLLOW_UP|CLOSING)/i,
   );
   return match ? (match[1].toUpperCase() as MeetingAnalysisType) : null;
+}
+
+async function readFriendlyErrorMessage(
+  res: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: string | string[] };
+    if (typeof body.message === 'string' && body.message.trim()) {
+      return body.message;
+    }
+    if (Array.isArray(body.message) && body.message.length > 0) {
+      return body.message.join(' ');
+    }
+  } catch {
+    // Ignora corpo não-JSON
+  }
+  return fallback;
+}
+
+export async function fetchWebhooks(): Promise<WebhookEndpointItem[]> {
+  const res = await authFetch('/integrations/webhooks');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar suas integrações.');
+  }
+  return res.json() as Promise<WebhookEndpointItem[]>;
+}
+
+export async function createWebhook(
+  input: CreateWebhookInput,
+): Promise<CreatedWebhookEndpoint> {
+  const res = await authFetch('/integrations/webhooks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Dados inválidos. Verifique o nome, a URL HTTPS e os eventos selecionados.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível criar o webhook no momento.');
+  }
+  return res.json() as Promise<CreatedWebhookEndpoint>;
+}
+
+export async function updateWebhook(
+  id: string,
+  input: UpdateWebhookInput,
+): Promise<WebhookEndpointItem> {
+  const res = await authFetch(`/integrations/webhooks/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+  if (res.status === 404) {
+    throw new Error('Webhook não encontrado.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Dados inválidos para atualização do webhook.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível atualizar o webhook no momento.');
+  }
+  return res.json() as Promise<WebhookEndpointItem>;
+}
+
+export async function deleteWebhook(id: string): Promise<void> {
+  const res = await authFetch(`/integrations/webhooks/${id}`, {
+    method: 'DELETE',
+  });
+
+  if (res.status === 404) {
+    throw new Error('Webhook não encontrado.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível remover o webhook.');
+  }
+}
+
+export async function testWebhook(id: string): Promise<WebhookTestResult> {
+  const res = await authFetch(`/integrations/webhooks/${id}/test`, {
+    method: 'POST',
+  });
+
+  if (res.status === 404) {
+    throw new Error('Webhook não encontrado.');
+  }
+  if (res.status === 429) {
+    throw new Error(
+      'Muitos testes disparados em sequência. Aguarde um instante.',
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível disparar o teste do webhook.');
+  }
+  return res.json() as Promise<WebhookTestResult>;
 }

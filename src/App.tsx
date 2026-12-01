@@ -1,7 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { AppShell } from './components/AppShell';
 import { MeetingDetail } from './components/MeetingDetail';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
+import { IntegrationsPage } from './pages/IntegrationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MeetingsListPage } from './pages/MeetingsListPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -23,8 +25,11 @@ export function App() {
           <Route path="/register" element={<RegisterPage />} />
 
           <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<MeetingsListPage />} />
-            <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+            <Route element={<AppShell />}>
+              <Route path="/" element={<MeetingsListPage />} />
+              <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+              <Route path="/integrations" element={<IntegrationsPage />} />
+            </Route>
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
