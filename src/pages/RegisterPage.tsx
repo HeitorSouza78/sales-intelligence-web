@@ -1,8 +1,21 @@
-import { type FormEvent, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  ArrowRight,
+  Building2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  Sparkles,
+  User,
+} from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
 import { useAuth } from '../hooks/useAuth';
+import {
+  type InvitePreviewResponse,
+  previewOrganizationInvite,
+} from '../services/api';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_POLICY_REGEX = /^(?=.*[A-Za-z])(?=.*\d).+$/;
@@ -10,8 +23,16 @@ const PASSWORD_POLICY_REGEX = /^(?=.*[A-Za-z])(?=.*\d).+$/;
 export function RegisterPage() {
   const { isAuthenticated, register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get('invite')?.trim() || '';
+
+  const [invitePreview, setInvitePreview] =
+    useState<InvitePreviewResponse | null>(null);
+  const [inviteLoadError, setInviteLoadError] = useState<string | null>(null);
+  const [isLoadingInvite, setIsLoadingInvite] = useState(Boolean(inviteToken));
 
   const [name, setName] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -22,6 +43,29 @@ export function RegisterPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [errorAttempt, setErrorAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    let active = true;
+
+    previewOrganizationInvite(inviteToken)
+      .then((preview) => {
+        if (!active) return;
+        setInvitePreview(preview);
+        setEmail(preview.email);
+        setInviteLoadError(null);
+      })
+      .catch((err: Error) => {
+        if (active) setInviteLoadError(err.message);
+      })
+      .finally(() => {
+        if (active) setIsLoadingInvite(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [inviteToken]);
 
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
@@ -77,6 +121,11 @@ export function RegisterPage() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
+        ...(inviteToken
+          ? { inviteToken }
+          : organizationName.trim()
+            ? { organizationName: organizationName.trim() }
+            : {}),
       });
       navigate('/', { replace: true });
     } catch (err) {
@@ -95,13 +144,54 @@ export function RegisterPage() {
     ? 'register-password-hint register-password-error'
     : 'register-password-hint';
 
+  const isEmailLocked = Boolean(invitePreview);
+
   return (
     <AuthLayout
       mode="register"
-      title="Crie sua conta"
-      subtitle="Configure seu espaço exclusivo para analisar gravações de vendas em minutos."
+      title={invitePreview ? 'Aceitar convite' : 'Crie sua conta'}
+      subtitle={
+        invitePreview
+          ? 'Defina seu nome e senha para entrar no workspace da equipe.'
+          : 'Configure seu espaço exclusivo para analisar gravações de vendas em minutos.'
+      }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {isLoadingInvite && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+            Validando link de convite...
+          </div>
+        )}
+
+        {invitePreview && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-3 text-xs text-indigo-950">
+            <div className="flex items-center gap-2 font-semibold text-indigo-800">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Convite de equipe verificado
+            </div>
+            <p className="mt-1 leading-relaxed text-indigo-900">
+              Você foi convidado para entrar em{' '}
+              <strong className="font-semibold">
+                {invitePreview.organizationName}
+              </strong>{' '}
+              como{' '}
+              <strong className="font-semibold">
+                {invitePreview.role === 'MANAGER' ? 'Gestor' : 'Vendedor'}
+              </strong>
+              .
+            </p>
+          </div>
+        )}
+
+        {inviteLoadError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
+          >
+            {inviteLoadError}
+          </div>
+        )}
+
         {formError && (
           <div
             key={errorAttempt}
@@ -149,6 +239,35 @@ export function RegisterPage() {
           )}
         </div>
 
+        {!inviteToken && (
+          <div>
+            <label
+              htmlFor="register-org"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Nome da empresa / workspace{' '}
+              <span className="font-normal text-slate-400">(opcional)</span>
+            </label>
+            <div className="relative mt-1.5">
+              <Building2
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                id="register-org"
+                name="organizationName"
+                type="text"
+                maxLength={100}
+                disabled={isSubmitting}
+                value={organizationName}
+                onChange={(e) => setOrganizationName(e.target.value)}
+                placeholder="Ex: Acme Vendas B2B"
+                className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3.5 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
         <div>
           <label
             htmlFor="register-email"
@@ -167,13 +286,14 @@ export function RegisterPage() {
               type="email"
               autoComplete="email"
               required
-              disabled={isSubmitting}
+              readOnly={isEmailLocked}
+              disabled={isSubmitting || isEmailLocked}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={Boolean(emailError)}
               aria-describedby={emailError ? 'register-email-error' : undefined}
               placeholder="voce@empresa.com"
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3.5 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3.5 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none disabled:bg-slate-100 disabled:text-slate-600"
             />
           </div>
           {emailError && (
@@ -244,10 +364,16 @@ export function RegisterPage() {
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || Boolean(inviteLoadError)}
           className="group inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(15,23,42,0.18)] transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <span>{isSubmitting ? 'Criando conta...' : 'Criar Conta'}</span>
+          <span>
+            {isSubmitting
+              ? 'Criando conta...'
+              : invitePreview
+                ? 'Entrar na equipe'
+                : 'Criar Conta'}
+          </span>
           {!isSubmitting && (
             <ArrowRight
               className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"

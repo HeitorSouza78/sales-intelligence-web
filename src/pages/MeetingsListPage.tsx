@@ -14,13 +14,17 @@ import {
   ShieldCheck,
   Trash2,
   UploadCloud,
+  User as UserIcon,
   Video,
   X,
 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 import {
   deleteMeeting,
   fetchMeetings,
+  fetchOrganizationMembers,
   type MeetingListItem,
+  type OrganizationMemberItem,
   reprocessMeeting,
   type ReprocessMeetingResponse,
   requestUploadUrl,
@@ -56,9 +60,13 @@ function isMeetingReprocessable(meeting: MeetingListItem): boolean {
 }
 
 export function MeetingsListPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === 'MANAGER';
   const navigate = useNavigate();
 
   const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
+  const [teamMembers, setTeamMembers] = useState<OrganizationMemberItem[]>([]);
+  const [selectedSellerId, setSelectedSellerId] = useState<string>('');
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -95,8 +103,26 @@ export function MeetingsListPage() {
   const [reuploadError, setReuploadError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isManager) return;
     let active = true;
-    fetchMeetings({ limit: PAGE_LIMIT })
+    fetchOrganizationMembers()
+      .then((res) => {
+        if (active) setTeamMembers(res.members);
+      })
+      .catch(() => {
+        // Falha silenciosa ao carregar filtro opcional de equipe
+      });
+    return () => {
+      active = false;
+    };
+  }, [isManager]);
+
+  useEffect(() => {
+    let active = true;
+    fetchMeetings({
+      limit: PAGE_LIMIT,
+      ...(selectedSellerId ? { userId: selectedSellerId } : {}),
+    })
       .then((page) => {
         if (active) {
           setMeetings(page.items);
@@ -114,7 +140,7 @@ export function MeetingsListPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [selectedSellerId]);
 
   const handleLoadMore = async () => {
     if (!nextCursor || isLoadingMore) return;
@@ -123,6 +149,7 @@ export function MeetingsListPage() {
       const page = await fetchMeetings({
         limit: PAGE_LIMIT,
         cursor: nextCursor,
+        ...(selectedSellerId ? { userId: selectedSellerId } : {}),
       });
       setMeetings((prev) => {
         const seen = new Set(prev.map((m) => m.id));
@@ -472,19 +499,40 @@ export function MeetingsListPage() {
         aria-label="Filtros de reuniões"
         className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="relative w-full sm:max-w-sm">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar reunião por título..."
-            aria-label="Buscar reunião por título"
-            className="h-10 w-full rounded-xl border border-slate-200/90 bg-white pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
-          />
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:max-w-sm">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar reunião por título..."
+              aria-label="Buscar reunião por título"
+              className="h-10 w-full rounded-xl border border-slate-200/90 bg-white pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+          </div>
+
+          {isManager && teamMembers.length > 0 && (
+            <select
+              aria-label="Filtrar por vendedor"
+              value={selectedSellerId}
+              onChange={(e) => {
+                setIsLoading(true);
+                setSelectedSellerId(e.target.value);
+              }}
+              className="h-10 rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-xs transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none sm:w-56"
+            >
+              <option value="">Todos os vendedores</option>
+              {teamMembers.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div
@@ -671,6 +719,15 @@ export function MeetingsListPage() {
                                 {actionCount === 1
                                   ? 'item de ação'
                                   : 'itens de ação'}
+                              </span>
+                            )}
+                            {isManager && meeting.owner?.name && (
+                              <span className="inline-flex items-center gap-1 text-slate-500">
+                                <UserIcon
+                                  className="h-3.5 w-3.5 text-slate-400"
+                                  aria-hidden="true"
+                                />
+                                {meeting.owner.name}
                               </span>
                             )}
                           </div>

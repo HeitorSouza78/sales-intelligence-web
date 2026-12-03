@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { ManagerRoute } from './components/ManagerRoute';
 import { MeetingDetail } from './components/MeetingDetail';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
@@ -7,6 +8,7 @@ import { IntegrationsPage } from './pages/IntegrationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MeetingsListPage } from './pages/MeetingsListPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { TeamPage } from './pages/TeamPage';
 
 function MeetingDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -28,7 +30,10 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/" element={<MeetingsListPage />} />
               <Route path="/meetings/:id" element={<MeetingDetailPage />} />
-              <Route path="/integrations" element={<IntegrationsPage />} />
+              <Route element={<ManagerRoute />}>
+                <Route path="/team" element={<TeamPage />} />
+                <Route path="/integrations" element={<IntegrationsPage />} />
+              </Route>
             </Route>
           </Route>
 

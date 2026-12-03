@@ -4,17 +4,13 @@ import {
   ChevronRight,
   LogOut,
   Menu,
+  Users,
   Video,
   Webhook,
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { BrandLogo } from './BrandLogo';
-
-const NAV_ITEMS = [
-  { to: '/', label: 'Reuniões', icon: Video, end: true },
-  { to: '/integrations', label: 'Integrações', icon: Webhook, end: false },
-];
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -29,8 +25,27 @@ export function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  const isManager = user?.role === 'MANAGER';
+  const organizationName = user?.organization?.name || 'Workspace Comercial';
+
   const isIntegrationsRoute = pathname.startsWith('/integrations');
+  const isTeamRoute = pathname.startsWith('/team');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
+
+  const navItems = [
+    { to: '/', label: 'Reuniões', icon: Video, end: true },
+    ...(isManager
+      ? [
+          { to: '/team', label: 'Equipe', icon: Users, end: false },
+          {
+            to: '/integrations',
+            label: 'Integrações',
+            icon: Webhook,
+            end: false,
+          },
+        ]
+      : []),
+  ];
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -49,7 +64,7 @@ export function AppShell() {
           <BrandLogo
             theme="dark"
             showSubtitle
-            subtitle="Workspace Comercial"
+            subtitle={organizationName}
           />
 
           <button
@@ -67,7 +82,7 @@ export function AppShell() {
           <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
             Plataforma
           </p>
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -123,7 +138,7 @@ export function AppShell() {
                 <p className="truncate text-xs text-zinc-400">{user.email}</p>
               </div>
             </div>
-            <div className="mt-2.5">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span
                 className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
                   user.plan === 'ENTERPRISE'
@@ -132,6 +147,9 @@ export function AppShell() {
                 }`}
               >
                 Plano {user.plan}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300 ring-1 ring-inset ring-white/10">
+                {user.role === 'MANAGER' ? 'Gestor' : 'Vendedor'}
               </span>
             </div>
           </div>
@@ -192,19 +210,18 @@ export function AppShell() {
             aria-label="Localização atual"
             className="flex items-center gap-1.5 text-xs font-medium text-slate-500"
           >
-            <span>Workspace Comercial</span>
+            <span className="max-w-[240px] truncate">{organizationName}</span>
             <ChevronRight
               className="h-3.5 w-3.5 text-slate-400"
               aria-hidden="true"
             />
             {isIntegrationsRoute ? (
               <span className="font-semibold text-slate-900">Integrações</span>
+            ) : isTeamRoute ? (
+              <span className="font-semibold text-slate-900">Equipe</span>
             ) : isMeetingDetailRoute ? (
               <>
-                <Link
-                  to="/"
-                  className="transition hover:text-slate-900"
-                >
+                <Link to="/" className="transition hover:text-slate-900">
                   Reuniões
                 </Link>
                 <ChevronRight

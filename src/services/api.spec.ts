@@ -1,18 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
+  createOrganizationInvite,
   createWebhook,
   deleteMeeting,
   deleteWebhook,
   fetchMeetingById,
   fetchMeetings,
+  fetchOrganization,
+  fetchOrganizationMembers,
   fetchWebhooks,
   loginUser,
   logoutUser,
+  previewOrganizationInvite,
   registerUser,
+  removeOrganizationMember,
   reprocessMeeting,
   requestUploadUrl,
+  revokeOrganizationInvite,
   testWebhook,
+  updateMemberRole,
+  updateOrganization,
   updateWebhook,
   uploadVideoToS3,
 } from './api';
@@ -368,5 +376,99 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     ).rejects.toThrow(
       'Não foi possível conectar ao servidor. Verifique sua conexão ou tente novamente em instantes.',
     );
+  });
+
+  it('organization API & filtro userId: gerencia organização, membros, convites e filtro por vendedor', async () => {
+    setAccessToken('access-1');
+
+    // fetchMeetings com filtro userId
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ items: [], nextCursor: null }),
+    );
+    await fetchMeetings({ limit: 20, userId: 'seller-1' });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/meetings?limit=20&userId=seller-1',
+    );
+
+    // GET /organization
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'org-1',
+        name: 'Acme Sales',
+        plan: 'BASIC',
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+        _count: { users: 2 },
+      }),
+    );
+    const org = await fetchOrganization();
+    expect(org.name).toBe('Acme Sales');
+
+    // PATCH /organization
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ ...org, name: 'Acme Enterprise' }),
+    );
+    const updatedOrg = await updateOrganization('Acme Enterprise');
+    expect(updatedOrg.name).toBe('Acme Enterprise');
+
+    // GET /organization/members
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ members: [], pendingInvites: [] }),
+    );
+    const team = await fetchOrganizationMembers();
+    expect(team.members).toEqual([]);
+
+    // POST /organization/invites
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          id: 'inv-1',
+          email: 'novo@acme.com',
+          role: 'SELLER',
+          expiresAt: '2026-12-10T00:00:00Z',
+          inviteToken: 'tok-123',
+          inviteUrl: 'https://app.example/register?invite=tok-123',
+        },
+        201,
+      ),
+    );
+    const inv = await createOrganizationInvite({
+      email: 'novo@acme.com',
+      role: 'SELLER',
+    });
+    expect(inv.inviteUrl).toContain('tok-123');
+
+    // GET /organization/invites/preview
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        organizationName: 'Acme Enterprise',
+        email: 'novo@acme.com',
+        role: 'SELLER',
+        expiresAt: '2026-12-10T00:00:00Z',
+      }),
+    );
+    const preview = await previewOrganizationInvite('tok-123');
+    expect(preview.organizationName).toBe('Acme Enterprise');
+
+    // PATCH /organization/members/:id/role
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'u-2',
+        name: 'Carlos',
+        email: 'carlos@acme.com',
+        role: 'MANAGER',
+        createdAt: '2026-12-01T00:00:00Z',
+        meetingsCount: 4,
+      }),
+    );
+    const promoted = await updateMemberRole('u-2', 'MANAGER');
+    expect(promoted.role).toBe('MANAGER');
+
+    // DELETE invite & member
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(revokeOrganizationInvite('inv-1')).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(removeOrganizationMember('u-2')).resolves.toBeUndefined();
   });
 });

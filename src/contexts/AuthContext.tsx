@@ -80,7 +80,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   const register = useCallback(
-    async (input: { name: string; email: string; password: string }) => {
+    async (input: {
+      name: string;
+      email: string;
+      password: string;
+      organizationName?: string;
+      inviteToken?: string;
+    }) => {
       const response = await registerUser(input);
       setUser(response.user);
       setIsBootstrapping(false);
@@ -93,6 +99,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setUser(null);
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    const profile = await fetchCurrentUser();
+    setUser(profile);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -102,6 +113,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         login,
         register,
         logout,
+        refreshProfile,
       }}
     >
       {children}

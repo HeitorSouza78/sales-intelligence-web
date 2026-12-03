@@ -28,23 +28,38 @@ async function apiFetch(
 export type UserRole = 'SELLER' | 'MANAGER';
 export type UserPlan = 'BASIC' | 'ENTERPRISE';
 
+export interface PublicOrganization {
+  id: string;
+  name: string;
+  plan: UserPlan;
+}
+
 export interface PublicUser {
   id: string;
+  organizationId?: string;
   name: string;
   email: string;
   role: UserRole;
   plan: UserPlan;
   createdAt: string;
+  organization?: PublicOrganization;
 }
 
 export interface AuthTokens {
   accessToken: string;
   tokenType: 'Bearer';
   expiresIn: number;
+  user?: PublicUser;
 }
 
 export interface AuthResponse extends AuthTokens {
   user: PublicUser;
+}
+
+export interface MeetingOwnerSummary {
+  id: string;
+  name: string;
+  email: string;
 }
 
 export interface MeetingListItem {
@@ -56,6 +71,56 @@ export interface MeetingListItem {
   meetingType?: MeetingAnalysisType | null;
   type?: MeetingAnalysisType | null;
   actionItemsCount?: number;
+  owner?: MeetingOwnerSummary;
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  plan: UserPlan;
+  createdAt: string;
+  updatedAt: string;
+  _count: {
+    users: number;
+  };
+}
+
+export interface OrganizationMemberItem {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+  meetingsCount: number;
+}
+
+export interface PendingInviteItem {
+  id: string;
+  email: string;
+  role: UserRole;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface OrganizationMembersResponse {
+  members: OrganizationMemberItem[];
+  pendingInvites: PendingInviteItem[];
+}
+
+export interface CreatedInviteResponse {
+  id: string;
+  email: string;
+  role: UserRole;
+  expiresAt: string;
+  inviteToken: string;
+  inviteUrl: string;
+}
+
+export interface InvitePreviewResponse {
+  organizationName: string;
+  email: string;
+  role: UserRole;
+  expiresAt: string;
 }
 
 export interface PaginatedMeetingsResponse {
@@ -259,6 +324,8 @@ export async function registerUser(input: {
   name: string;
   email: string;
   password: string;
+  organizationName?: string;
+  inviteToken?: string;
 }): Promise<AuthResponse> {
   const res = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
@@ -272,7 +339,10 @@ export async function registerUser(input: {
   }
   if (res.status === 400) {
     throw new Error(
-      'Dados inválidos. Verifique nome, e-mail e requisitos da senha.',
+      await readFriendlyErrorMessage(
+        res,
+        'Dados inválidos. Verifique nome, e-mail e requisitos da senha.',
+      ),
     );
   }
   if (res.status === 429) {
@@ -341,10 +411,12 @@ export async function logoutUser(): Promise<void> {
 export async function fetchMeetings(options?: {
   limit?: number;
   cursor?: string;
+  userId?: string;
 }): Promise<PaginatedMeetingsResponse> {
   const params = new URLSearchParams();
   if (options?.limit) params.set('limit', String(options.limit));
   if (options?.cursor) params.set('cursor', options.cursor);
+  if (options?.userId) params.set('userId', options.userId);
   const query = params.toString();
 
   const res = await authFetch(`/meetings${query ? `?${query}` : ''}`);
@@ -565,4 +637,141 @@ export async function testWebhook(id: string): Promise<WebhookTestResult> {
     throw new Error('Não foi possível disparar o teste do webhook.');
   }
   return res.json() as Promise<WebhookTestResult>;
+}
+
+export async function fetchOrganization(): Promise<OrganizationSummary> {
+  const res = await authFetch('/organization');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os dados da organização.');
+  }
+  return res.json() as Promise<OrganizationSummary>;
+}
+
+export async function updateOrganization(
+  name: string,
+): Promise<OrganizationSummary> {
+  const res = await authFetch('/organization', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem alterar os dados da organização.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Nome da organização inválido.'),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível atualizar a organização.');
+  }
+  return res.json() as Promise<OrganizationSummary>;
+}
+
+export async function fetchOrganizationMembers(): Promise<OrganizationMembersResponse> {
+  const res = await authFetch('/organization/members');
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem gerenciar a equipe.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os membros da equipe.');
+  }
+  return res.json() as Promise<OrganizationMembersResponse>;
+}
+
+export async function createOrganizationInvite(input: {
+  email: string;
+  role: UserRole;
+}): Promise<CreatedInviteResponse> {
+  const res = await authFetch('/organization/invites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 409) {
+    throw new Error('Este e-mail já pertence a um membro da organização.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Dados do convite inválidos.'),
+    );
+  }
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem convidar membros.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível criar o convite no momento.');
+  }
+  return res.json() as Promise<CreatedInviteResponse>;
+}
+
+export async function revokeOrganizationInvite(id: string): Promise<void> {
+  const res = await authFetch(`/organization/invites/${id}`, {
+    method: 'DELETE',
+  });
+  if (res.status === 404) {
+    throw new Error('Convite não encontrado.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível revogar o convite.');
+  }
+}
+
+export async function updateMemberRole(
+  memberId: string,
+  role: UserRole,
+): Promise<OrganizationMemberItem> {
+  const res = await authFetch(`/organization/members/${memberId}/role`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role }),
+  });
+  if (res.status === 400 || res.status === 404 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível alterar o papel deste membro.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível alterar o papel do membro.');
+  }
+  return res.json() as Promise<OrganizationMemberItem>;
+}
+
+export async function removeOrganizationMember(
+  memberId: string,
+): Promise<void> {
+  const res = await authFetch(`/organization/members/${memberId}`, {
+    method: 'DELETE',
+  });
+  if (res.status === 400 || res.status === 404 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível remover este membro.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível remover o membro da organização.');
+  }
+}
+
+export async function previewOrganizationInvite(
+  token: string,
+): Promise<InvitePreviewResponse> {
+  const params = new URLSearchParams({ token });
+  const res = await apiFetch(
+    `${API_BASE_URL}/organization/invites/preview?${params.toString()}`,
+  );
+  if (res.status === 404 || res.status === 400) {
+    throw new Error('Este link de convite é inválido, expirou ou já foi usado.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível validar o convite no momento.');
+  }
+  return res.json() as Promise<InvitePreviewResponse>;
 }

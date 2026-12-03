@@ -10,8 +10,11 @@ export interface AuthContextValue {
     name: string;
     email: string;
     password: string;
+    organizationName?: string;
+    inviteToken?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
