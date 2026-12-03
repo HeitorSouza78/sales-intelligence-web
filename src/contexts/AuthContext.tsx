@@ -4,13 +4,13 @@ import {
   loginUser,
   logoutUser,
   type PublicUser,
+  refreshSessionToken,
   registerUser,
 } from '../services/api';
 import {
   AUTH_SESSION_EXPIRED_EVENT,
   clearAuthTokens,
   getAccessToken,
-  getRefreshToken,
 } from '../services/authStorage';
 import { AuthContext } from './authContext';
 
@@ -20,9 +20,7 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<PublicUser | null>(null);
-  const [isBootstrapping, setIsBootstrapping] = useState<boolean>(() =>
-    Boolean(getAccessToken() || getRefreshToken()),
-  );
+  const [isBootstrapping, setIsBootstrapping] = useState<boolean>(true);
 
   useEffect(() => {
     const handleSessionExpired = () => {
@@ -38,29 +36,34 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
   }, []);
 
+  // Silent refresh no boot via cookie HttpOnly (restaura sessão em novas abas e reloads)
   useEffect(() => {
-    if (!getAccessToken() && !getRefreshToken()) {
-      return;
-    }
-
     let active = true;
-    fetchCurrentUser()
-      .then((profile) => {
+
+    const bootstrapSession = async () => {
+      try {
+        const token = getAccessToken() ?? (await refreshSessionToken());
+        if (!token) {
+          if (active) setUser(null);
+          return;
+        }
+        const profile = await fetchCurrentUser();
         if (active) {
           setUser(profile);
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) {
           clearAuthTokens(false);
           setUser(null);
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) {
           setIsBootstrapping(false);
         }
-      });
+      }
+    };
+
+    void bootstrapSession();
 
     return () => {
       active = false;

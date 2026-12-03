@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_SESSION_EXPIRED_EVENT,
   clearAuthTokens,
-  setAuthTokens,
+  setAccessToken,
 } from '../services/authStorage';
 import { useMeetingSocket } from './useMeetingSocket';
 
@@ -65,7 +65,7 @@ describe('useMeetingSocket', () => {
     (
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = true;
-    sessionStorage.clear();
+    clearAuthTokens(false);
     socketHandlers.clear();
     ioMock.mockClear();
     mockSocket.on.mockClear();
@@ -97,7 +97,7 @@ describe('useMeetingSocket', () => {
   });
 
   it('envia o token no handshake via auth callback (fora da URL) e reconecta ao atualizar token', () => {
-    setAuthTokens('access-inicial', 'refresh-1');
+    setAccessToken('access-inicial');
 
     act(() => {
       root.render(
@@ -117,7 +117,7 @@ describe('useMeetingSocket', () => {
     expect(cb).toHaveBeenCalledWith({ token: 'access-inicial' });
 
     act(() => {
-      setAuthTokens('access-renovado', 'refresh-2');
+      setAccessToken('access-renovado');
     });
 
     expect(mockSocket.disconnect).toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe('useMeetingSocket', () => {
   });
 
   it('aciona refreshSessionToken quando handshake falha com Unauthorized e desconecta em sessão expirada', async () => {
-    setAuthTokens('access-expirado', 'refresh-1');
+    setAccessToken('access-expirado');
     refreshSessionTokenMock.mockResolvedValueOnce(null);
 
     act(() => {
@@ -153,7 +153,7 @@ describe('useMeetingSocket', () => {
   });
 
   it('aciona refreshSessionToken quando o servidor desconecta (io server disconnect)', async () => {
-    setAuthTokens('access-quase-expirado', 'refresh-1');
+    setAccessToken('access-quase-expirado');
     refreshSessionTokenMock.mockResolvedValueOnce('access-novo');
 
     act(() => {

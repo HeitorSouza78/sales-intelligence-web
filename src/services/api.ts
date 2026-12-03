@@ -6,8 +6,7 @@ import type {
 import {
   clearAuthTokens,
   getAccessToken,
-  getRefreshToken,
-  setAuthTokens,
+  setAccessToken,
 } from './authStorage';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -40,7 +39,6 @@ export interface PublicUser {
 
 export interface AuthTokens {
   accessToken: string;
-  refreshToken: string;
   tokenType: 'Bearer';
   expiresIn: number;
 }
@@ -58,6 +56,21 @@ export interface MeetingListItem {
   meetingType?: MeetingAnalysisType | null;
   type?: MeetingAnalysisType | null;
   actionItemsCount?: number;
+}
+
+export interface PaginatedMeetingsResponse {
+  items: MeetingListItem[];
+  nextCursor: string | null;
+}
+
+export interface ReprocessMeetingResponse {
+  meetingId: string;
+  status: MeetingStatus;
+  mode: 'retriggered' | 'reupload';
+  uploadUrl?: string;
+  contentType?: string;
+  expiresInSeconds?: number;
+  requiredHeaders?: Record<string, string>;
 }
 
 export type WebhookSubscribableEvent =
@@ -161,27 +174,20 @@ export function __resetRefreshLockForTests(): void {
 }
 
 /**
- * Renova o par de tokens usando trava single-flight: requisições 401 simultâneas
- * aguardam a mesma Promise de refresh para não acionar a detecção de reuso
- * do back-end e revogar a sessão.
+ * Renova o Access Token usando o cookie HttpOnly `refresh_token` com trava single-flight:
+ * requisições 401 simultâneas aguardam a mesma Promise de refresh para não acionar
+ * a detecção de reuso do back-end e revogar a sessão.
  */
 export function refreshSessionToken(): Promise<string | null> {
   if (refreshInFlight) {
     return refreshInFlight;
   }
 
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) {
-    clearAuthTokens(true);
-    return Promise.resolve(null);
-  }
-
   refreshInFlight = (async (): Promise<string | null> => {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        credentials: 'include',
       });
 
       if (!res.ok) {
@@ -190,7 +196,7 @@ export function refreshSessionToken(): Promise<string | null> {
       }
 
       const data = (await res.json()) as AuthTokens;
-      setAuthTokens(data.accessToken, data.refreshToken);
+      setAccessToken(data.accessToken);
       return data.accessToken;
     } catch {
       clearAuthTokens(true);
@@ -220,12 +226,11 @@ async function authFetch(path: string, init: RequestInit = {}): Promise<Response
 
   let res = await apiFetch(`${API_BASE_URL}${path}`, {
     ...init,
+    credentials: 'include',
     headers: buildHeaders(token),
   });
 
   if (res.status === 401) {
-    // Se outra requisição concorrente já concluiu o refresh enquanto esta
-    // recebia 401, reaproveita o novo token sem disparar outro /auth/refresh.
     const latestToken = getAccessToken();
     const refreshedToken =
       latestToken && latestToken !== token
@@ -237,6 +242,7 @@ async function authFetch(path: string, init: RequestInit = {}): Promise<Response
 
     res = await apiFetch(`${API_BASE_URL}${path}`, {
       ...init,
+      credentials: 'include',
       headers: buildHeaders(refreshedToken),
     });
 
@@ -256,6 +262,7 @@ export async function registerUser(input: {
 }): Promise<AuthResponse> {
   const res = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
@@ -276,7 +283,7 @@ export async function registerUser(input: {
   }
 
   const data = (await res.json()) as AuthResponse;
-  setAuthTokens(data.accessToken, data.refreshToken);
+  setAccessToken(data.accessToken);
   return data;
 }
 
@@ -286,6 +293,7 @@ export async function loginUser(input: {
 }): Promise<AuthResponse> {
   const res = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
@@ -301,7 +309,7 @@ export async function loginUser(input: {
   }
 
   const data = (await res.json()) as AuthResponse;
-  setAuthTokens(data.accessToken, data.refreshToken);
+  setAccessToken(data.accessToken);
   return data;
 }
 
@@ -319,6 +327,7 @@ export async function logoutUser(): Promise<void> {
     if (token) {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
+        credentials: 'include',
         headers: { Authorization: `Bearer ${token}` },
       });
     }
@@ -329,12 +338,55 @@ export async function logoutUser(): Promise<void> {
   }
 }
 
-export async function fetchMeetings(): Promise<MeetingListItem[]> {
-  const res = await authFetch('/meetings');
+export async function fetchMeetings(options?: {
+  limit?: number;
+  cursor?: string;
+}): Promise<PaginatedMeetingsResponse> {
+  const params = new URLSearchParams();
+  if (options?.limit) params.set('limit', String(options.limit));
+  if (options?.cursor) params.set('cursor', options.cursor);
+  const query = params.toString();
+
+  const res = await authFetch(`/meetings${query ? `?${query}` : ''}`);
   if (!res.ok) {
     throw new Error('Não foi possível carregar suas reuniões.');
   }
-  return res.json() as Promise<MeetingListItem[]>;
+  return res.json() as Promise<PaginatedMeetingsResponse>;
+}
+
+export async function deleteMeeting(id: string): Promise<void> {
+  const res = await authFetch(`/meetings/${id}`, {
+    method: 'DELETE',
+  });
+  if (res.status === 404) {
+    throw new Error('Reunião não encontrada.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível excluir a reunião.');
+  }
+}
+
+export async function reprocessMeeting(
+  id: string,
+): Promise<ReprocessMeetingResponse> {
+  const res = await authFetch(`/meetings/${id}/reprocess`, {
+    method: 'POST',
+  });
+  if (res.status === 404) {
+    throw new Error('Reunião não encontrada.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Esta reunião não está elegível para reprocessamento.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível reprocessar a reunião.');
+  }
+  return res.json() as Promise<ReprocessMeetingResponse>;
 }
 
 export async function fetchMeetingById(

@@ -9,15 +9,20 @@ import {
   FileVideo,
   ListChecks,
   Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
+  Trash2,
   UploadCloud,
   Video,
   X,
 } from 'lucide-react';
 import {
+  deleteMeeting,
   fetchMeetings,
   type MeetingListItem,
+  reprocessMeeting,
+  type ReprocessMeetingResponse,
   requestUploadUrl,
   uploadVideoToS3,
 } from '../services/api';
@@ -38,16 +43,32 @@ const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'PROCESSING', label: 'Em processamento' },
 ];
 
+const PAGE_LIMIT = 20;
+const STALE_PENDING_MS = 30 * 60 * 1000;
+
+function isMeetingReprocessable(meeting: MeetingListItem): boolean {
+  if (meeting.status === 'FAILED') return true;
+  if (meeting.status === 'PENDING') {
+    const createdMs = new Date(meeting.createdAt).getTime();
+    return Number.isFinite(createdMs) && Date.now() - createdMs >= STALE_PENDING_MS;
+  }
+  return false;
+}
+
 export function MeetingsListPage() {
   const navigate = useNavigate();
 
   const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
+  // Modal de novo upload
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -57,12 +78,29 @@ export function MeetingsListPage() {
   const [uploadStep, setUploadStep] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  // Ações de exclusão e reprocessamento
+  const [deletingTarget, setDeletingTarget] = useState<MeetingListItem | null>(
+    null,
+  );
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [reprocessingIds, setReprocessingIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [reuploadContext, setReuploadContext] = useState<{
+    meeting: MeetingListItem;
+    response: ReprocessMeetingResponse;
+  } | null>(null);
+  const [reuploadFile, setReuploadFile] = useState<File | null>(null);
+  const [isReuploading, setIsReuploading] = useState(false);
+  const [reuploadError, setReuploadError] = useState<string | null>(null);
+
   useEffect(() => {
     let active = true;
-    fetchMeetings()
-      .then((data) => {
+    fetchMeetings({ limit: PAGE_LIMIT })
+      .then((page) => {
         if (active) {
-          setMeetings(data);
+          setMeetings(page.items);
+          setNextCursor(page.nextCursor);
           setLoadError(null);
         }
       })
@@ -77,6 +115,31 @@ export function MeetingsListPage() {
       active = false;
     };
   }, []);
+
+  const handleLoadMore = async () => {
+    if (!nextCursor || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const page = await fetchMeetings({
+        limit: PAGE_LIMIT,
+        cursor: nextCursor,
+      });
+      setMeetings((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        const fresh = page.items.filter((m) => !seen.has(m.id));
+        return [...prev, ...fresh];
+      });
+      setNextCursor(page.nextCursor);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível carregar mais reuniões.',
+      );
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   const closeModal = useCallback(() => {
     if (isUploading) return;
@@ -192,6 +255,85 @@ export function MeetingsListPage() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deletingTarget) return;
+    setIsDeleting(true);
+    setLoadError(null);
+    try {
+      await deleteMeeting(deletingTarget.id);
+      setMeetings((prev) => prev.filter((m) => m.id !== deletingTarget.id));
+      setActionNotice(`Reunião "${deletingTarget.title}" excluída.`);
+      setDeletingTarget(null);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Não foi possível excluir.',
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleReprocess = async (meeting: MeetingListItem) => {
+    setReprocessingIds((prev) => ({ ...prev, [meeting.id]: true }));
+    setLoadError(null);
+    setActionNotice(null);
+    try {
+      const response = await reprocessMeeting(meeting.id);
+      setMeetings((prev) =>
+        prev.map((m) =>
+          m.id === meeting.id
+            ? {
+                ...m,
+                status: 'PENDING',
+                createdAt: new Date().toISOString(),
+              }
+            : m,
+        ),
+      );
+      if (response.mode === 'retriggered') {
+        setActionNotice(
+          `Reprocessamento iniciado para "${meeting.title}". Acompanhe o status em tempo real.`,
+        );
+      } else {
+        setReuploadFile(null);
+        setReuploadError(null);
+        setReuploadContext({ meeting, response });
+      }
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Não foi possível reprocessar.',
+      );
+    } finally {
+      setReprocessingIds((prev) => ({ ...prev, [meeting.id]: false }));
+    }
+  };
+
+  const handleReuploadSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!reuploadContext?.response.uploadUrl || !reuploadFile) {
+      setReuploadError('Selecione o arquivo .mp4 para reenviar.');
+      return;
+    }
+    setIsReuploading(true);
+    setReuploadError(null);
+    try {
+      await uploadVideoToS3(
+        reuploadContext.response.uploadUrl,
+        reuploadFile,
+        reuploadContext.response.contentType ?? 'video/mp4',
+        reuploadContext.response.requiredHeaders,
+      );
+      const targetId = reuploadContext.meeting.id;
+      setReuploadContext(null);
+      navigate(`/meetings/${targetId}`);
+    } catch (err) {
+      setReuploadError(
+        err instanceof Error ? err.message : 'Falha ao reenviar o vídeo.',
+      );
+      setIsReuploading(false);
+    }
+  };
+
   const avgBarColor =
     kpis.averageCompliance === null
       ? 'bg-slate-200'
@@ -252,7 +394,7 @@ export function MeetingsListPage() {
             {isLoading ? '—' : kpis.total}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Gravações registradas na conta
+            Gravações carregadas na conta
           </p>
         </div>
 
@@ -373,14 +515,34 @@ export function MeetingsListPage() {
       </section>
 
       {/* Conteúdo principal */}
-      <main aria-label="Lista de reuniões">
+      <main aria-label="Lista de reuniões" className="space-y-4">
         {loadError && (
           <div
             role="alert"
-            className="mb-6 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
           >
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             {loadError}
+          </div>
+        )}
+
+        {actionNotice && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {actionNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActionNotice(null)}
+              aria-label="Fechar aviso"
+              className="cursor-pointer rounded p-1 hover:bg-emerald-100"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         )}
 
@@ -441,36 +603,44 @@ export function MeetingsListPage() {
             </button>
           </section>
         ) : (
-          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-            <ul className="divide-y divide-slate-100">
-              {filteredMeetings.map((meeting) => {
-                const statusInfo = getMeetingStatusPresentation(meeting.status);
-                const numericScore = extractNumericScore(
-                  meeting.complianceScore,
-                );
-                const resolvedType = meeting.meetingType ?? meeting.type ?? null;
-                const actionCount = meeting.actionItemsCount ?? 0;
+          <>
+            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+              <ul className="divide-y divide-slate-100">
+                {filteredMeetings.map((meeting) => {
+                  const statusInfo = getMeetingStatusPresentation(
+                    meeting.status,
+                  );
+                  const numericScore = extractNumericScore(
+                    meeting.complianceScore,
+                  );
+                  const resolvedType =
+                    meeting.meetingType ?? meeting.type ?? null;
+                  const actionCount = meeting.actionItemsCount ?? 0;
+                  const canReprocess = isMeetingReprocessable(meeting);
+                  const isReprocessing = Boolean(reprocessingIds[meeting.id]);
 
-                const statusIconBoxClass =
-                  meeting.status === 'COMPLETED'
-                    ? 'bg-emerald-50/80 text-emerald-600 border-emerald-200/60'
-                    : meeting.status === 'FAILED'
-                      ? 'bg-rose-50/80 text-rose-600 border-rose-200/60'
-                      : 'bg-amber-50/80 text-amber-600 border-amber-200/60';
+                  const statusIconBoxClass =
+                    meeting.status === 'COMPLETED'
+                      ? 'bg-emerald-50/80 text-emerald-600 border-emerald-200/60'
+                      : meeting.status === 'FAILED'
+                        ? 'bg-rose-50/80 text-rose-600 border-rose-200/60'
+                        : 'bg-amber-50/80 text-amber-600 border-amber-200/60';
 
-                return (
-                  <li key={meeting.id}>
-                    <Link
-                      to={`/meetings/${meeting.id}`}
-                      className="group flex flex-col gap-3 px-6 py-4 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
+                  return (
+                    <li
+                      key={meeting.id}
+                      className="flex flex-col gap-3 px-6 py-4 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="flex min-w-0 items-center gap-3.5">
+                      <Link
+                        to={`/meetings/${meeting.id}`}
+                        className="group flex min-w-0 flex-1 items-center gap-3.5"
+                      >
                         <div
                           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition ${statusIconBoxClass}`}
                         >
                           <Video className="h-4.5 w-4.5" aria-hidden="true" />
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="truncate text-sm font-semibold text-slate-950 transition group-hover:text-indigo-700">
                               {meeting.title}
@@ -505,9 +675,9 @@ export function MeetingsListPage() {
                             )}
                           </div>
                         </div>
-                      </div>
+                      </Link>
 
-                      <div className="flex items-center justify-between gap-3 sm:justify-end">
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                         <div className="flex items-center gap-2">
                           {numericScore !== null && (
                             <span
@@ -547,17 +717,68 @@ export function MeetingsListPage() {
                           </span>
                         </div>
 
-                        <ChevronRight
-                          className="h-4 w-4 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-slate-900"
-                          aria-hidden="true"
-                        />
+                        <div className="flex items-center gap-1">
+                          {canReprocess && (
+                            <button
+                              type="button"
+                              disabled={isReprocessing}
+                              onClick={() => void handleReprocess(meeting)}
+                              title="Reprocessar reunião"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
+                            >
+                              <RotateCcw
+                                className={`h-3.5 w-3.5 ${isReprocessing ? 'animate-spin' : ''}`}
+                                aria-hidden="true"
+                              />
+                              {isReprocessing
+                                ? 'Reprocessando...'
+                                : 'Reprocessar'}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => setDeletingTarget(meeting)}
+                            aria-label={`Excluir reunião ${meeting.title}`}
+                            title="Excluir reunião"
+                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+
+                          <Link
+                            to={`/meetings/${meeting.id}`}
+                            aria-label={`Abrir detalhes de ${meeting.title}`}
+                            className="rounded-lg p-1 text-slate-400 transition hover:text-slate-900"
+                          >
+                            <ChevronRight
+                              className="h-4 w-4"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </div>
                       </div>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            {nextCursor && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={isLoadingMore}
+                  onClick={() => void handleLoadMore()}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isLoadingMore
+                    ? 'Carregando...'
+                    : 'Carregar mais reuniões'}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
 
@@ -709,6 +930,122 @@ export function MeetingsListPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Reenvio quando vídeo original não existe no S3 */}
+      {reuploadContext && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reupload-modal-title"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="reupload-modal-title"
+              className="text-base font-semibold text-slate-950"
+            >
+              Reenviar vídeo para &ldquo;{reuploadContext.meeting.title}&rdquo;
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+              O arquivo original não foi encontrado no Amazon S3 (o envio
+              anterior foi interrompido). Selecione o vídeo .mp4 para reiniciar
+              a análise.
+            </p>
+            <form onSubmit={handleReuploadSubmit} className="mt-4 space-y-4">
+              <label
+                htmlFor="reupload-video"
+                className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center transition hover:border-indigo-400"
+              >
+                <UploadCloud
+                  className="h-7 w-7 text-indigo-600"
+                  aria-hidden="true"
+                />
+                <span className="mt-2 text-xs font-medium text-slate-700">
+                  {reuploadFile
+                    ? reuploadFile.name
+                    : 'Clique para selecionar o arquivo .mp4'}
+                </span>
+                <input
+                  id="reupload-video"
+                  type="file"
+                  accept="video/mp4"
+                  disabled={isReuploading}
+                  onChange={(e) => setReuploadFile(e.target.files?.[0] ?? null)}
+                  className="sr-only"
+                />
+              </label>
+
+              {reuploadError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                >
+                  {reuploadError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={isReuploading}
+                  onClick={() => setReuploadContext(null)}
+                  className="cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isReuploading}
+                  className="cursor-pointer rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {isReuploading ? 'Reenviando...' : 'Reenviar Vídeo'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmação de exclusão */}
+      {deletingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-meeting-modal-title"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="delete-meeting-modal-title"
+              className="text-base font-semibold text-slate-950"
+            >
+              Excluir reunião &ldquo;{deletingTarget.title}&rdquo;?
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Esta ação remove permanentemente o registro da reunião, a nota de
+              conformidade e os itens de ação associados.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeletingTarget(null)}
+                className="cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void handleConfirmDelete()}
+                className="cursor-pointer rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {isDeleting ? 'Excluindo...' : 'Confirmar exclusão'}
+              </button>
+            </div>
           </div>
         </div>
       )}

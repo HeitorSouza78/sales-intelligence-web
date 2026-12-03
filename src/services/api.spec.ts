@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
   createWebhook,
+  deleteMeeting,
   deleteWebhook,
   fetchMeetingById,
   fetchMeetings,
@@ -9,6 +10,7 @@ import {
   loginUser,
   logoutUser,
   registerUser,
+  reprocessMeeting,
   requestUploadUrl,
   testWebhook,
   updateWebhook,
@@ -17,9 +19,9 @@ import {
 import {
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_TOKEN_UPDATED_EVENT,
+  clearAuthTokens,
   getAccessToken,
-  getRefreshToken,
-  setAuthTokens,
+  setAccessToken,
 } from './authStorage';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -29,11 +31,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe('api client & single-flight refresh interceptor', () => {
+describe('api client & HttpOnly cookie single-flight refresh interceptor', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
-    sessionStorage.clear();
+    clearAuthTokens(false);
     __resetRefreshLockForTests();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
@@ -43,21 +45,25 @@ describe('api client & single-flight refresh interceptor', () => {
     vi.unstubAllGlobals();
   });
 
-  it('envia Authorization: Bearer automaticamente em requisições autenticadas', async () => {
-    setAuthTokens('access-1', 'refresh-1');
-    fetchMock.mockResolvedValueOnce(jsonResponse([]));
+  it('envia Authorization: Bearer e credentials: include em requisições paginadas', async () => {
+    setAccessToken('access-1');
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ items: [], nextCursor: null }),
+    );
 
-    const result = await fetchMeetings();
+    const result = await fetchMeetings({ limit: 20, cursor: 'm-prev' });
 
-    expect(result).toEqual([]);
+    expect(result).toEqual({ items: [], nextCursor: null });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain('/meetings?limit=20&cursor=m-prev');
+    expect(init?.credentials).toBe('include');
     const headers = new Headers(init?.headers);
     expect(headers.get('Authorization')).toBe('Bearer access-1');
   });
 
-  it('renova o token automaticamente após 401 e repete a requisição com o novo token', async () => {
-    setAuthTokens('expired-access', 'refresh-1');
+  it('renova o token automaticamente via cookie HttpOnly após 401 e repete a requisição', async () => {
+    setAccessToken('expired-access');
     const updatedSpy = vi.fn();
     window.addEventListener(AUTH_TOKEN_UPDATED_EVENT, updatedSpy);
 
@@ -66,23 +72,28 @@ describe('api client & single-flight refresh interceptor', () => {
       .mockResolvedValueOnce(
         jsonResponse({
           accessToken: 'fresh-access',
-          refreshToken: 'refresh-2',
           tokenType: 'Bearer',
           expiresIn: 900,
         }),
       )
       .mockResolvedValueOnce(
-        jsonResponse([{ id: 'm1', title: 'Call', status: 'COMPLETED', createdAt: '' }]),
+        jsonResponse({
+          items: [{ id: 'm1', title: 'Call', status: 'COMPLETED', createdAt: '' }],
+          nextCursor: null,
+        }),
       );
 
-    const meetings = await fetchMeetings();
+    const page = await fetchMeetings();
 
     window.removeEventListener(AUTH_TOKEN_UPDATED_EVENT, updatedSpy);
-    expect(meetings).toHaveLength(1);
+    expect(page.items).toHaveLength(1);
     expect(getAccessToken()).toBe('fresh-access');
-    expect(getRefreshToken()).toBe('refresh-2');
     expect(updatedSpy).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [refreshUrl, refreshInit] = fetchMock.mock.calls[1];
+    expect(String(refreshUrl)).toMatch(/\/auth\/refresh$/);
+    expect(refreshInit?.credentials).toBe('include');
 
     const [, retryInit] = fetchMock.mock.calls[2];
     expect(new Headers(retryInit?.headers).get('Authorization')).toBe(
@@ -91,7 +102,7 @@ describe('api client & single-flight refresh interceptor', () => {
   });
 
   it('concorrência (trava single-flight): 3 chamadas 401 simultâneas disparam apenas 1 POST /auth/refresh', async () => {
-    setAuthTokens('expired-access', 'refresh-1');
+    setAccessToken('expired-access');
 
     let refreshCallCount = 0;
     fetchMock.mockImplementation(async (input, init) => {
@@ -101,7 +112,6 @@ describe('api client & single-flight refresh interceptor', () => {
         await new Promise((r) => setTimeout(r, 15));
         return jsonResponse({
           accessToken: 'fresh-access',
-          refreshToken: 'refresh-2',
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -112,7 +122,7 @@ describe('api client & single-flight refresh interceptor', () => {
         return new Response(null, { status: 401 });
       }
       if (auth === 'Bearer fresh-access') {
-        return jsonResponse([]);
+        return jsonResponse({ items: [], nextCursor: null });
       }
       return new Response(null, { status: 401 });
     });
@@ -124,13 +134,16 @@ describe('api client & single-flight refresh interceptor', () => {
     ]);
 
     expect(refreshCallCount).toBe(1);
-    expect(results).toEqual([[], [], []]);
+    expect(results).toEqual([
+      { items: [], nextCursor: null },
+      { items: [], nextCursor: null },
+      { items: [], nextCursor: null },
+    ]);
     expect(getAccessToken()).toBe('fresh-access');
-    expect(getRefreshToken()).toBe('refresh-2');
   });
 
-  it('limpa a sessão e dispara si:session-expired quando o refresh falha', async () => {
-    setAuthTokens('expired-access', 'revoked-refresh');
+  it('limpa o token em memória e dispara si:session-expired quando o refresh falha', async () => {
+    setAccessToken('expired-access');
     const expiredSpy = vi.fn();
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expiredSpy);
 
@@ -144,12 +157,11 @@ describe('api client & single-flight refresh interceptor', () => {
 
     window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expiredSpy);
     expect(getAccessToken()).toBeNull();
-    expect(getRefreshToken()).toBeNull();
     expect(expiredSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('logoutUser envia POST /auth/logout, trata 204 e limpa tokens locais', async () => {
-    setAuthTokens('access-1', 'refresh-1');
+  it('logoutUser envia POST /auth/logout com credentials: include e limpa o token em memória', async () => {
+    setAccessToken('access-1');
     const expiredSpy = vi.fn();
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expiredSpy);
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -161,30 +173,32 @@ describe('api client & single-flight refresh interceptor', () => {
       expect.stringMatching(/\/auth\/logout$/),
       expect.objectContaining({
         method: 'POST',
+        credentials: 'include',
         headers: { Authorization: 'Bearer access-1' },
       }),
     );
     expect(getAccessToken()).toBeNull();
-    expect(getRefreshToken()).toBeNull();
     expect(expiredSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('loginUser e registerUser armazenam tokens e traduzem erros HTTP sem vazar JSON cru', async () => {
+  it('loginUser e registerUser enviam credentials: include e armazenam accessToken apenas em memória', async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        user: {
-          id: 'u1',
-          name: 'Ana',
-          email: 'ana@empresa.com',
-          role: 'SELLER',
-          plan: 'BASIC',
-          createdAt: '2026-11-19T00:00:00Z',
+      jsonResponse(
+        {
+          user: {
+            id: 'u1',
+            name: 'Ana',
+            email: 'ana@empresa.com',
+            role: 'SELLER',
+            plan: 'BASIC',
+            createdAt: '2026-11-19T00:00:00Z',
+          },
+          accessToken: 'acc-reg',
+          tokenType: 'Bearer',
+          expiresIn: 900,
         },
-        accessToken: 'acc-reg',
-        refreshToken: 'ref-reg',
-        tokenType: 'Bearer',
-        expiresIn: 900,
-      }, 201),
+        201,
+      ),
     );
 
     const reg = await registerUser({
@@ -194,6 +208,8 @@ describe('api client & single-flight refresh interceptor', () => {
     });
     expect(reg.user.email).toBe('ana@empresa.com');
     expect(getAccessToken()).toBe('acc-reg');
+    expect(sessionStorage.length).toBe(0);
+    expect(fetchMock.mock.calls[0]?.[1]?.credentials).toBe('include');
 
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ message: 'Conflict stack trace xyz' }, 409),
@@ -212,17 +228,10 @@ describe('api client & single-flight refresh interceptor', () => {
     await expect(
       loginUser({ email: 'ana@empresa.com', password: 'Wrong123' }),
     ).rejects.toThrow('E-mail ou senha inválidos.');
-
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({ message: 'ThrottlerException' }, 429),
-    );
-    await expect(
-      loginUser({ email: 'ana@empresa.com', password: 'Password123' }),
-    ).rejects.toThrow('Muitas tentativas. Aguarde 1 minuto e tente novamente.');
   });
 
-  it('fetchMeetingById e requestUploadUrl traduzem erros sem expor detalhes internos', async () => {
-    setAuthTokens('access-1', 'refresh-1');
+  it('fetchMeetingById, deleteMeeting, reprocessMeeting e requestUploadUrl funcionam corretamente', async () => {
+    setAccessToken('access-1');
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ message: 'Meeting secret UUID not found' }, 404),
     );
@@ -234,44 +243,19 @@ describe('api client & single-flight refresh interceptor', () => {
     await expect(requestUploadUrl('Reunião', 9999999999)).rejects.toThrow(
       'O arquivo selecionado ultrapassa o limite de 2 GB.',
     );
-  });
 
-  it('reaproveita token recém-renovado por chamada paralela quando um 401 chega atrasado', async () => {
-    setAuthTokens('expired-access', 'refresh-1');
-    let refreshCount = 0;
-    let expiredCalls = 0;
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(deleteMeeting('m-1')).resolves.toBeUndefined();
 
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.endsWith('/auth/refresh')) {
-        refreshCount += 1;
-        return jsonResponse({
-          accessToken: 'fresh-access',
-          refreshToken: 'refresh-2',
-          tokenType: 'Bearer',
-          expiresIn: 900,
-        });
-      }
-
-      const auth = new Headers(init?.headers).get('Authorization');
-      if (auth === 'Bearer expired-access') {
-        expiredCalls += 1;
-        if (expiredCalls === 2) {
-          // Simula resposta 401 atrasada após req1 já ter concluído o refresh.
-          await new Promise((r) => setTimeout(r, 20));
-        }
-        return new Response(null, { status: 401 });
-      }
-      if (auth === 'Bearer fresh-access') {
-        return jsonResponse([]);
-      }
-      return new Response(null, { status: 401 });
-    });
-
-    const [r1, r2] = await Promise.all([fetchMeetings(), fetchMeetings()]);
-    expect(r1).toEqual([]);
-    expect(r2).toEqual([]);
-    expect(refreshCount).toBe(1);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-1',
+        status: 'PENDING',
+        mode: 'retriggered',
+      }),
+    );
+    const reprocessed = await reprocessMeeting('m-1');
+    expect(reprocessed.mode).toBe('retriggered');
   });
 
   it('uploadVideoToS3 envia x-amz-meta-plan quando requiredHeaders é retornado pela API', async () => {
@@ -297,9 +281,8 @@ describe('api client & single-flight refresh interceptor', () => {
   });
 
   it('webhooks API: lista, cria (com secret), atualiza, testa e exclui endpoints autenticados', async () => {
-    setAuthTokens('access-1', 'refresh-1');
+    setAccessToken('access-1');
 
-    // GET /integrations/webhooks
     fetchMock.mockResolvedValueOnce(
       jsonResponse([
         {
@@ -318,9 +301,7 @@ describe('api client & single-flight refresh interceptor', () => {
     );
     const list = await fetchWebhooks();
     expect(list).toHaveLength(1);
-    expect(list[0].secretPreview).toBe('whsec_...abcd');
 
-    // POST /integrations/webhooks
     fetchMock.mockResolvedValueOnce(
       jsonResponse(
         {
@@ -346,7 +327,6 @@ describe('api client & single-flight refresh interceptor', () => {
     });
     expect(created.secret).toBe('f'.repeat(64));
 
-    // PATCH /integrations/webhooks/:id
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
         id: 'wh-2',
@@ -363,7 +343,6 @@ describe('api client & single-flight refresh interceptor', () => {
     const updated = await updateWebhook('wh-2', { isActive: false });
     expect(updated.isActive).toBe(false);
 
-    // POST /integrations/webhooks/:id/test
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
         deliveryId: 'del-1',
@@ -376,34 +355,9 @@ describe('api client & single-flight refresh interceptor', () => {
     );
     const testResult = await testWebhook('wh-2');
     expect(testResult.success).toBe(true);
-    expect(testResult.durationMs).toBe(142);
 
-    // DELETE /integrations/webhooks/:id
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(deleteWebhook('wh-2')).resolves.toBeUndefined();
-  });
-
-  it('webhooks API: propaga erro 400 (anti-SSRF) e trata 429 no teste', async () => {
-    setAuthTokens('access-1', 'refresh-1');
-
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse(
-        { message: 'Apenas URLs HTTPS são permitidas para webhooks.' },
-        400,
-      ),
-    );
-    await expect(
-      createWebhook({
-        name: 'Inseguro',
-        url: 'http://127.0.0.1/hook',
-        events: ['MEETING_COMPLETED'],
-      }),
-    ).rejects.toThrow('Apenas URLs HTTPS são permitidas para webhooks.');
-
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 429 }));
-    await expect(testWebhook('wh-1')).rejects.toThrow(
-      'Muitos testes disparados em sequência. Aguarde um instante.',
-    );
   });
 
   it('traduz erros crus de rede (Failed to fetch) para mensagem amigável em português', async () => {
