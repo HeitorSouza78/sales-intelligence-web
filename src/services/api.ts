@@ -59,6 +59,23 @@ export interface AuthResponse extends AuthTokens {
   user: PublicUser;
 }
 
+export type MeetingSource =
+  | 'MANUAL_UPLOAD'
+  | 'BOT_MEET'
+  | 'BOT_ZOOM'
+  | 'BOT_TEAMS'
+  | 'EXTERNAL_URL';
+
+export type BotStatus =
+  | 'SCHEDULED'
+  | 'JOINING'
+  | 'IN_CALL'
+  | 'PROCESSING_RECORDING'
+  | 'COMPLETED'
+  | 'FAILED';
+
+export type AutoJoinMode = 'ALL_WITH_LINK' | 'EXTERNAL_ONLY' | 'MANUAL';
+
 export interface MeetingOwnerSummary {
   id: string;
   name: string;
@@ -69,6 +86,9 @@ export interface MeetingListItem {
   id: string;
   title: string;
   status: MeetingStatus;
+  source?: MeetingSource;
+  botStatus?: BotStatus | null;
+  scheduledAt?: string;
   createdAt: string;
   complianceScore?: number | { score: number } | null;
   meetingType?: MeetingAnalysisType | null;
@@ -265,6 +285,9 @@ export interface MeetingDetailResponse {
   videoUrl: string;
   audioUrl: string | null;
   status: MeetingStatus;
+  source?: MeetingSource;
+  botStatus?: BotStatus | null;
+  externalMeetingUrl?: string | null;
   userId: string;
   playbook?: MeetingPlaybookSummary | null;
   scorecardResults?: ScorecardCriterionResult[] | null;
@@ -1048,4 +1071,193 @@ export async function fetchCoachingOverview(options?: {
     throw new Error('Não foi possível carregar os indicadores de coaching.');
   }
   return res.json() as Promise<CoachingOverviewResponse>;
+}
+
+export interface DispatchedBotResponse {
+  meetingId: string;
+  title: string;
+  source: MeetingSource;
+  status: MeetingStatus;
+  botStatus: BotStatus;
+  externalBotId: string;
+  externalMeetingUrl: string;
+  playbookId: string | null;
+  playbookName: string | null;
+  scheduledAt: string;
+}
+
+export interface ImportedUrlResponse {
+  meetingId: string;
+  title: string;
+  source: MeetingSource;
+  status: MeetingStatus;
+  externalMeetingUrl: string;
+  playbookId: string | null;
+}
+
+export interface CalendarStatusResponse {
+  googleConfigured: boolean;
+  recallConfigured: boolean;
+  connected: boolean;
+  connection: {
+    id: string;
+    provider: string;
+    email: string;
+    autoJoinMode: AutoJoinMode;
+    defaultPlaybookId: string | null;
+    isActive: boolean;
+    lastSyncedAt: string | null;
+  } | null;
+}
+
+export interface CalendarEventPreview {
+  externalEventId: string;
+  title: string;
+  meetingUrl: string;
+  platform: MeetingSource;
+  startTime: string;
+  endTime: string | null;
+  hasExternalAttendees: boolean;
+  alreadyScheduled: boolean;
+  meetingId: string | null;
+}
+
+export interface CalendarSyncResponse {
+  syncedAt: string;
+  autoScheduledCount: number;
+  events: CalendarEventPreview[];
+}
+
+export async function dispatchMeetingBot(input: {
+  meetingUrl: string;
+  title?: string;
+  playbookId?: string;
+  joinAt?: string;
+}): Promise<DispatchedBotResponse> {
+  const res = await authFetch('/capture/bot', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 400 || res.status === 404 || res.status === 503) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível despachar o bot para este link de reunião.',
+      ),
+    );
+  }
+  if (res.status === 429) {
+    throw new Error(
+      'Muitos envios de bot em sequência. Aguarde um instante e tente novamente.',
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível enviar o bot para a reunião no momento.');
+  }
+  return res.json() as Promise<DispatchedBotResponse>;
+}
+
+export async function importMeetingFromUrl(input: {
+  recordingUrl: string;
+  title: string;
+  playbookId?: string;
+}): Promise<ImportedUrlResponse> {
+  const res = await authFetch('/capture/import-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 400 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'URL de gravação inválida ou bloqueada por segurança.',
+      ),
+    );
+  }
+  if (res.status === 429) {
+    throw new Error(
+      'Muitas importações em sequência. Aguarde um instante e tente novamente.',
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível importar o link da gravação no momento.');
+  }
+  return res.json() as Promise<ImportedUrlResponse>;
+}
+
+export async function fetchCalendarStatus(): Promise<CalendarStatusResponse> {
+  const res = await authFetch('/capture/calendar/status');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o status do Google Calendar.');
+  }
+  return res.json() as Promise<CalendarStatusResponse>;
+}
+
+export async function fetchCalendarAuthUrl(): Promise<{ authUrl: string }> {
+  const res = await authFetch('/capture/calendar/auth-url');
+  if (res.status === 503 || res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Google Calendar OAuth não está configurado neste ambiente.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar a conexão com Google Calendar.');
+  }
+  return res.json() as Promise<{ authUrl: string }>;
+}
+
+export async function updateCalendarPreferences(input: {
+  autoJoinMode?: AutoJoinMode;
+  defaultPlaybookId?: string | null;
+  isActive?: boolean;
+}): Promise<CalendarStatusResponse> {
+  const res = await authFetch('/capture/calendar/preferences', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 400 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível atualizar as preferências da agenda.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível salvar as preferências da agenda.');
+  }
+  return res.json() as Promise<CalendarStatusResponse>;
+}
+
+export async function disconnectCalendar(): Promise<void> {
+  const res = await authFetch('/capture/calendar', {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error('Não foi possível desconectar o Google Calendar.');
+  }
+}
+
+export async function syncCalendar(): Promise<CalendarSyncResponse> {
+  const res = await authFetch('/capture/calendar/sync', {
+    method: 'POST',
+  });
+  if (res.status === 404 || res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Conecte sua agenda antes de sincronizar.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível sincronizar o Google Calendar agora.');
+  }
+  return res.json() as Promise<CalendarSyncResponse>;
 }

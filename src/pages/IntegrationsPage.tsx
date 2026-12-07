@@ -21,6 +21,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { AutoCaptureSection } from '../components/AutoCaptureSection';
+import { useAuth } from '../hooks/useAuth';
 import {
   type CreatedWebhookEndpoint,
   createWebhook,
@@ -150,8 +152,11 @@ function formatEventLabel(event: string): string {
 }
 
 export function IntegrationsPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === 'MANAGER';
+
   const [webhooks, setWebhooks] = useState<WebhookEndpointItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(isManager);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Modal de criação/edição
@@ -213,8 +218,9 @@ export function IntegrationsPage() {
   }, []);
 
   useEffect(() => {
+    if (!isManager) return;
     void loadWebhooks();
-  }, [loadWebhooks]);
+  }, [isManager, loadWebhooks]);
 
   const openCreateModal = (template?: ConnectorTemplate) => {
     setEditingWebhook(null);
@@ -441,36 +447,42 @@ export function IntegrationsPage() {
             Hub de Integrações
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Conecte o Sales Intelligence ao seu CRM, Slack ou Zapier. Cada
-            disparo inclui assinatura criptográfica{' '}
-            <span className="font-mono text-xs text-slate-800">
-              HMAC-SHA256
-            </span>{' '}
-            para validação de autenticidade.
+            Configure captura automática via Google Calendar e bot gravador
+            {isManager
+              ? ', além de Outbound Webhooks assinados com HMAC-SHA256 para CRM, Slack ou Zapier.'
+              : ' para Google Meet, Zoom e Microsoft Teams.'}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openCreateModal()}
-          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(15,23,42,0.16)] transition hover:bg-slate-800"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Novo Webhook
-        </button>
+        {isManager && (
+          <button
+            type="button"
+            onClick={() => openCreateModal()}
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(15,23,42,0.16)] transition hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Novo Webhook
+          </button>
+        )}
       </header>
 
-      {loadError && (
-        <div
-          role="alert"
-          className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {loadError}
-        </div>
-      )}
+      {/* Seção Captura Automática de Reuniões (Disponível para SELLER e MANAGER) */}
+      <AutoCaptureSection />
 
-      {/* Catálogo de Conectores Rápidos (Templates) */}
+      {/* Seção Outbound Webhooks (Exclusiva para MANAGER) */}
+      {isManager && (
+        <div className="space-y-8 border-t border-slate-200/80 pt-8">
+          {loadError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {loadError}
+            </div>
+          )}
+
+          {/* Catálogo de Conectores Rápidos (Templates) */}
       <section aria-label="Conectores rápidos">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -1209,6 +1221,8 @@ export function IntegrationsPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

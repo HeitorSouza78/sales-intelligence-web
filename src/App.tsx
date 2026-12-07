@@ -32,11 +32,11 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/" element={<MeetingsListPage />} />
               <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+              <Route path="/integrations" element={<IntegrationsPage />} />
               <Route element={<ManagerRoute />}>
                 <Route path="/coaching" element={<CoachingPage />} />
                 <Route path="/playbooks" element={<PlaybooksPage />} />
                 <Route path="/team" element={<TeamPage />} />
-                <Route path="/integrations" element={<IntegrationsPage />} />
               </Route>
             </Route>
           </Route>

@@ -2,11 +2,13 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  Bot,
   Calendar,
   CheckCircle2,
   ChevronRight,
   Clock,
   FileVideo,
+  Link2,
   ListChecks,
   Plus,
   RotateCcw,
@@ -18,13 +20,18 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { io } from 'socket.io-client';
 import { useAuth } from '../hooks/useAuth';
 import {
+  type BotStatus,
   deleteMeeting,
+  dispatchMeetingBot,
   fetchMeetings,
   fetchOrganizationMembers,
   fetchPlaybooks,
+  importMeetingFromUrl,
   type MeetingListItem,
+  type MeetingSource,
   type OrganizationMemberItem,
   type PlaybookItem,
   reprocessMeeting,
@@ -32,6 +39,7 @@ import {
   requestUploadUrl,
   uploadVideoToS3,
 } from '../services/api';
+import { getAccessToken } from '../services/authStorage';
 import {
   extractNumericScore,
   formatPtBrDateTime,
@@ -42,6 +50,42 @@ import {
 } from '../utils/meetingLabels';
 
 type StatusFilter = 'ALL' | 'COMPLETED' | 'PROCESSING';
+type CaptureModalTab = 'BOT' | 'UPLOAD' | 'LINK';
+
+const SOURCE_BADGE_META: Record<
+  MeetingSource,
+  { label: string; badgeClass: string }
+> = {
+  BOT_MEET: {
+    label: 'Google Meet',
+    badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  },
+  BOT_ZOOM: {
+    label: 'Zoom',
+    badgeClass: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+  },
+  BOT_TEAMS: {
+    label: 'Teams',
+    badgeClass: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  },
+  EXTERNAL_URL: {
+    label: 'Link MP4',
+    badgeClass: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  },
+  MANUAL_UPLOAD: {
+    label: 'Upload MP4',
+    badgeClass: 'bg-slate-100 text-slate-600 ring-slate-500/15',
+  },
+};
+
+const ACTIVE_BOT_STATUS_LABELS: Partial<Record<BotStatus, string>> = {
+  SCHEDULED: 'Bot agendado',
+  JOINING: 'Bot entrando...',
+  IN_CALL: 'Bot gravando call',
+  PROCESSING_RECORDING: 'Transferindo vídeo',
+};
+
+const SOCKET_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'ALL', label: 'Todas' },
@@ -82,9 +126,12 @@ export function MeetingsListPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
-  // Modal de novo upload
+  // Modal Dual-Mode (+ Nova Reunião: Bot Automático, Upload Manual MP4, Link MP4)
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [activeModalTab, setActiveModalTab] = useState<CaptureModalTab>('BOT');
   const [title, setTitle] = useState('');
+  const [botMeetingUrl, setBotMeetingUrl] = useState('');
+  const [externalRecordingUrl, setExternalRecordingUrl] = useState('');
   const [selectedPlaybookId, setSelectedPlaybookId] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -108,6 +155,37 @@ export function MeetingsListPage() {
   const [reuploadFile, setReuploadFile] = useState<File | null>(null);
   const [isReuploading, setIsReuploading] = useState(false);
   const [reuploadError, setReuploadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) return;
+    const socket = io(SOCKET_URL, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
+      auth: { token },
+    });
+
+    socket.on(
+      'meeting.bot_status',
+      (payload: {
+        meetingId: string;
+        botStatus: BotStatus;
+        status: MeetingListItem['status'];
+      }) => {
+        setMeetings((prev) =>
+          prev.map((m) =>
+            m.id === payload.meetingId
+              ? { ...m, botStatus: payload.botStatus, status: payload.status }
+              : m,
+          ),
+        );
+      },
+    );
+
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -193,6 +271,8 @@ export function MeetingsListPage() {
     if (isUploading) return;
     setIsModalOpen(false);
     setTitle('');
+    setBotMeetingUrl('');
+    setExternalRecordingUrl('');
     setSelectedFile(null);
     setTitleError(null);
     setFileError(null);
@@ -211,8 +291,9 @@ export function MeetingsListPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isModalOpen, closeModal]);
 
-  const openUploadModal = () => {
+  const openUploadModal = (initialTab: CaptureModalTab = 'BOT') => {
     const defaultPb = playbooks.find((pb) => pb.isDefault);
+    setActiveModalTab(initialTab);
     setSelectedPlaybookId(defaultPb ? defaultPb.id : '');
     setTitleError(null);
     setFileError(null);
@@ -261,21 +342,86 @@ export function MeetingsListPage() {
   const handleUploadSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setUploadError(null);
+    setTitleError(null);
+    setFileError(null);
+
+    if (activeModalTab === 'BOT') {
+      const trimmedUrl = botMeetingUrl.trim();
+      if (!trimmedUrl) {
+        setUploadError(
+          'Cole o link HTTPS do Google Meet, Zoom ou Microsoft Teams.',
+        );
+        return;
+      }
+      setIsUploading(true);
+      try {
+        setUploadStep('Despachando bot gravador para a call...');
+        const dispatched = await dispatchMeetingBot({
+          meetingUrl: trimmedUrl,
+          ...(title.trim() ? { title: title.trim() } : {}),
+          ...(selectedPlaybookId ? { playbookId: selectedPlaybookId } : {}),
+        });
+        setIsModalOpen(false);
+        setIsUploading(false);
+        setUploadStep(null);
+        navigate(`/meetings/${dispatched.meetingId}`);
+      } catch (err) {
+        setUploadError(
+          err instanceof Error
+            ? err.message
+            : 'Erro ao despachar o bot para a reunião.',
+        );
+        setIsUploading(false);
+        setUploadStep(null);
+      }
+      return;
+    }
+
+    if (activeModalTab === 'LINK') {
+      const trimmedTitle = title.trim();
+      const trimmedLink = externalRecordingUrl.trim();
+      if (!trimmedTitle || trimmedTitle.length > 200) {
+        setTitleError('Informe um título com até 200 caracteres.');
+        return;
+      }
+      if (!trimmedLink) {
+        setUploadError('Cole a URL HTTPS direta do arquivo de gravação .mp4.');
+        return;
+      }
+      setIsUploading(true);
+      try {
+        setUploadStep('Iniciando transferência segura em stream para o S3...');
+        const imported = await importMeetingFromUrl({
+          recordingUrl: trimmedLink,
+          title: trimmedTitle,
+          ...(selectedPlaybookId ? { playbookId: selectedPlaybookId } : {}),
+        });
+        setIsModalOpen(false);
+        setIsUploading(false);
+        setUploadStep(null);
+        navigate(`/meetings/${imported.meetingId}`);
+      } catch (err) {
+        setUploadError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível importar o link da gravação.',
+        );
+        setIsUploading(false);
+        setUploadStep(null);
+      }
+      return;
+    }
 
     const trimmedTitle = title.trim();
     let valid = true;
     if (!trimmedTitle || trimmedTitle.length > 200) {
       setTitleError('Informe um título com até 200 caracteres.');
       valid = false;
-    } else {
-      setTitleError(null);
     }
 
     if (!selectedFile) {
       setFileError('Selecione um arquivo de vídeo .mp4.');
       valid = false;
-    } else {
-      setFileError(null);
     }
 
     if (!valid || !selectedFile) return;
@@ -422,11 +568,11 @@ export function MeetingsListPage() {
 
         <button
           type="button"
-          onClick={openUploadModal}
+          onClick={() => openUploadModal('BOT')}
           className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(15,23,42,0.16)] transition hover:bg-slate-800"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          Enviar novo vídeo
+          Nova Reunião
         </button>
       </header>
 
@@ -653,11 +799,11 @@ export function MeetingsListPage() {
             </p>
             <button
               type="button"
-              onClick={openUploadModal}
+              onClick={() => openUploadModal('UPLOAD')}
               className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Enviar primeiro vídeo
+              Adicionar primeira reunião
             </button>
           </section>
         ) : filteredMeetings.length === 0 ? (
@@ -726,6 +872,26 @@ export function MeetingsListPage() {
                             <p className="truncate text-sm font-semibold text-slate-950 transition group-hover:text-indigo-700">
                               {meeting.title}
                             </p>
+                            {meeting.source && SOURCE_BADGE_META[meeting.source] && (
+                              <span
+                                className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${SOURCE_BADGE_META[meeting.source].badgeClass}`}
+                              >
+                                {SOURCE_BADGE_META[meeting.source].label}
+                              </span>
+                            )}
+                            {meeting.botStatus &&
+                              ACTIVE_BOT_STATUS_LABELS[meeting.botStatus] && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+                                  <span
+                                    className="relative flex h-1.5 w-1.5"
+                                    aria-hidden="true"
+                                  >
+                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-75" />
+                                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-indigo-600" />
+                                  </span>
+                                  {ACTIVE_BOT_STATUS_LABELS[meeting.botStatus]}
+                                </span>
+                              )}
                             {resolvedType && (
                               <span
                                 className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${MEETING_TYPE_STYLES[resolvedType]}`}
@@ -872,21 +1038,21 @@ export function MeetingsListPage() {
         )}
       </main>
 
-      {/* Modal de Upload (.mp4) */}
+      {/* Modal Dual-Mode (+ Nova Reunião) */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="upload-modal-title"
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
             <div className="mb-4 flex items-center justify-between">
               <h2
                 id="upload-modal-title"
                 className="text-lg font-semibold tracking-tight text-slate-950"
               >
-                Enviar Nova Reunião (.mp4)
+                Nova Reunião
               </h2>
               <button
                 type="button"
@@ -899,22 +1065,111 @@ export function MeetingsListPage() {
               </button>
             </div>
 
+            {/* Abas Dual-Mode */}
+            <div
+              role="tablist"
+              aria-label="Modo de captura da reunião"
+              className="mb-5 grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"
+            >
+              {(
+                [
+                  { id: 'BOT', label: 'Bot na Reunião', icon: Bot },
+                  { id: 'UPLOAD', label: 'Upload MP4', icon: UploadCloud },
+                  { id: 'LINK', label: 'Link MP4', icon: Link2 },
+                ] as const
+              ).map((tab) => {
+                const TabIcon = tab.icon;
+                const active = activeModalTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    disabled={isUploading}
+                    onClick={() => {
+                      setActiveModalTab(tab.id);
+                      setUploadError(null);
+                      setTitleError(null);
+                      setFileError(null);
+                    }}
+                    className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                      active
+                        ? 'bg-slate-950 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    <TabIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <form
               onSubmit={handleUploadSubmit}
               noValidate
               className="space-y-4"
             >
+              {activeModalTab === 'BOT' && (
+                <div>
+                  <label
+                    htmlFor="bot-meeting-url"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Link do Google Meet, Zoom ou Teams
+                  </label>
+                  <input
+                    id="bot-meeting-url"
+                    type="url"
+                    required
+                    disabled={isUploading}
+                    value={botMeetingUrl}
+                    onChange={(e) => setBotMeetingUrl(e.target.value)}
+                    placeholder="https://meet.google.com/abc-defg-hij"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    O bot entra automaticamente na call, grava e envia o MP4
+                    para o pipeline de IA.
+                  </p>
+                </div>
+              )}
+
+              {activeModalTab === 'LINK' && (
+                <div>
+                  <label
+                    htmlFor="external-recording-url"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    URL Direta da Gravação (.mp4)
+                  </label>
+                  <input
+                    id="external-recording-url"
+                    type="url"
+                    required
+                    disabled={isUploading}
+                    value={externalRecordingUrl}
+                    onChange={(e) => setExternalRecordingUrl(e.target.value)}
+                    placeholder="https://cdn.exemplo.com/gravacoes/reuniao.mp4"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  />
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="meeting-title"
                   className="block text-sm font-medium text-slate-700"
                 >
-                  Título da Reunião
+                  {activeModalTab === 'BOT'
+                    ? 'Título da Reunião (opcional)'
+                    : 'Título da Reunião'}
                 </label>
                 <input
                   id="meeting-title"
                   type="text"
-                  required
+                  required={activeModalTab !== 'BOT'}
                   maxLength={200}
                   disabled={isUploading}
                   value={title}
@@ -964,52 +1219,54 @@ export function MeetingsListPage() {
                 </p>
               </div>
 
-              <div>
-                <span className="block text-sm font-medium text-slate-700">
-                  Arquivo de Vídeo (.mp4)
-                </span>
-                <label
-                  htmlFor="meeting-video"
-                  className="mt-1.5 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center transition focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/20 hover:border-indigo-400 hover:bg-indigo-50/40"
-                >
-                  <UploadCloud
-                    className="h-8 w-8 text-indigo-600"
-                    aria-hidden="true"
-                  />
-                  <span className="mt-2 text-sm font-medium text-slate-700">
-                    {selectedFile
-                      ? selectedFile.name
-                      : 'Clique para selecionar um arquivo .mp4'}
+              {activeModalTab === 'UPLOAD' && (
+                <div>
+                  <span className="block text-sm font-medium text-slate-700">
+                    Arquivo de Vídeo (.mp4)
                   </span>
-                  {selectedFile && (
-                    <span className="mt-1 font-mono text-xs tabular-nums text-slate-600">
-                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
-                    </span>
-                  )}
-                  <input
-                    id="meeting-video"
-                    type="file"
-                    accept="video/mp4"
-                    disabled={isUploading}
-                    aria-invalid={Boolean(fileError)}
-                    aria-describedby={
-                      fileError ? 'meeting-video-error' : undefined
-                    }
-                    onChange={(e) =>
-                      setSelectedFile(e.target.files?.[0] ?? null)
-                    }
-                    className="sr-only"
-                  />
-                </label>
-                {fileError && (
-                  <p
-                    id="meeting-video-error"
-                    className="mt-1.5 text-xs font-medium text-rose-700"
+                  <label
+                    htmlFor="meeting-video"
+                    className="mt-1.5 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center transition focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/20 hover:border-indigo-400 hover:bg-indigo-50/40"
                   >
-                    {fileError}
-                  </p>
-                )}
-              </div>
+                    <UploadCloud
+                      className="h-8 w-8 text-indigo-600"
+                      aria-hidden="true"
+                    />
+                    <span className="mt-2 text-sm font-medium text-slate-700">
+                      {selectedFile
+                        ? selectedFile.name
+                        : 'Clique para selecionar um arquivo .mp4'}
+                    </span>
+                    {selectedFile && (
+                      <span className="mt-1 font-mono text-xs tabular-nums text-slate-600">
+                        {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
+                      </span>
+                    )}
+                    <input
+                      id="meeting-video"
+                      type="file"
+                      accept="video/mp4"
+                      disabled={isUploading}
+                      aria-invalid={Boolean(fileError)}
+                      aria-describedby={
+                        fileError ? 'meeting-video-error' : undefined
+                      }
+                      onChange={(e) =>
+                        setSelectedFile(e.target.files?.[0] ?? null)
+                      }
+                      className="sr-only"
+                    />
+                  </label>
+                  {fileError && (
+                    <p
+                      id="meeting-video-error"
+                      className="mt-1.5 text-xs font-medium text-rose-700"
+                    >
+                      {fileError}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {uploadError && (
                 <div
@@ -1044,7 +1301,13 @@ export function MeetingsListPage() {
                   disabled={isUploading}
                   className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {isUploading ? 'Enviando...' : 'Iniciar Upload'}
+                  {isUploading
+                    ? 'Processando...'
+                    : activeModalTab === 'BOT'
+                      ? 'Enviar Bot para Call'
+                      : activeModalTab === 'LINK'
+                        ? 'Importar Gravação'
+                        : 'Iniciar Upload'}
                 </button>
               </div>
             </form>

@@ -53,14 +53,14 @@ export function AppShell() {
             end: false,
           },
           { to: '/team', label: 'Equipe', icon: Users, end: false },
-          {
-            to: '/integrations',
-            label: 'Integrações',
-            icon: Webhook,
-            end: false,
-          },
         ]
       : []),
+    {
+      to: '/integrations',
+      label: 'Integrações',
+      icon: Webhook,
+      end: false,
+    },
   ];
 
   const handleLogout = async () => {

@@ -7,6 +7,10 @@ import {
   deleteMeeting,
   deletePlaybook,
   deleteWebhook,
+  disconnectCalendar,
+  dispatchMeetingBot,
+  fetchCalendarAuthUrl,
+  fetchCalendarStatus,
   fetchCoachingOverview,
   fetchMeetingById,
   fetchMeetings,
@@ -15,6 +19,7 @@ import {
   fetchPlaybooks,
   fetchWebhooks,
   generateFollowUpEmail,
+  importMeetingFromUrl,
   loginUser,
   logoutUser,
   previewOrganizationInvite,
@@ -23,7 +28,9 @@ import {
   reprocessMeeting,
   requestUploadUrl,
   revokeOrganizationInvite,
+  syncCalendar,
   testWebhook,
+  updateCalendarPreferences,
   updateMemberRole,
   updateOrganization,
   updatePlaybook,
@@ -631,5 +638,102 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     expect(detail.transcriptSegments).toHaveLength(1);
     expect(detail.objections?.[0].timestampSeconds).toBe(5);
     expect(detail.actionItems[0].timestampSeconds).toBe(8);
+  });
+
+  it('capture API: despacha bot, importa link MP4 e gerencia Google Calendar', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          meetingId: 'm-bot-1',
+          title: 'Call Meet',
+          source: 'BOT_MEET',
+          status: 'PENDING',
+          botStatus: 'SCHEDULED',
+          externalBotId: 'bot-xyz',
+          externalMeetingUrl: 'https://meet.google.com/abc-defg-hij',
+          playbookId: 'pb-1',
+          playbookName: 'SPIN',
+          scheduledAt: '2026-12-07T15:00:00Z',
+        },
+        201,
+      ),
+    );
+    const bot = await dispatchMeetingBot({
+      meetingUrl: 'https://meet.google.com/abc-defg-hij',
+      title: 'Call Meet',
+      playbookId: 'pb-1',
+    });
+    expect(bot.source).toBe('BOT_MEET');
+    expect(bot.botStatus).toBe('SCHEDULED');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          meetingId: 'm-url-1',
+          title: 'Gravação Externa',
+          source: 'EXTERNAL_URL',
+          status: 'PENDING',
+          externalMeetingUrl: 'https://cdn.example.com/call.mp4',
+          playbookId: null,
+        },
+        202,
+      ),
+    );
+    const imported = await importMeetingFromUrl({
+      recordingUrl: 'https://cdn.example.com/call.mp4',
+      title: 'Gravação Externa',
+    });
+    expect(imported.source).toBe('EXTERNAL_URL');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        googleConfigured: true,
+        recallConfigured: true,
+        connected: true,
+        connection: {
+          id: 'cal-1',
+          provider: 'GOOGLE',
+          email: 'vendedor@acme.com',
+          autoJoinMode: 'EXTERNAL_ONLY',
+          defaultPlaybookId: null,
+          isActive: true,
+          lastSyncedAt: null,
+        },
+      }),
+    );
+    const calStatus = await fetchCalendarStatus();
+    expect(calStatus.connected).toBe(true);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ authUrl: 'https://accounts.google.com/o/oauth2/v2/auth' }),
+    );
+    const authUrl = await fetchCalendarAuthUrl();
+    expect(authUrl.authUrl).toContain('accounts.google.com');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...calStatus,
+        connection: { ...calStatus.connection, autoJoinMode: 'ALL_WITH_LINK' },
+      }),
+    );
+    const updatedCal = await updateCalendarPreferences({
+      autoJoinMode: 'ALL_WITH_LINK',
+    });
+    expect(updatedCal.connection?.autoJoinMode).toBe('ALL_WITH_LINK');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        syncedAt: '2026-12-07T15:00:00Z',
+        autoScheduledCount: 1,
+        events: [],
+      }),
+    );
+    const synced = await syncCalendar();
+    expect(synced.autoScheduledCount).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(disconnectCalendar()).resolves.toBeUndefined();
   });
 });
