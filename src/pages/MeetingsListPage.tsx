@@ -23,8 +23,10 @@ import {
   deleteMeeting,
   fetchMeetings,
   fetchOrganizationMembers,
+  fetchPlaybooks,
   type MeetingListItem,
   type OrganizationMemberItem,
+  type PlaybookItem,
   reprocessMeeting,
   type ReprocessMeetingResponse,
   requestUploadUrl,
@@ -66,6 +68,7 @@ export function MeetingsListPage() {
 
   const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
   const [teamMembers, setTeamMembers] = useState<OrganizationMemberItem[]>([]);
+  const [playbooks, setPlaybooks] = useState<PlaybookItem[]>([]);
   const [selectedSellerId, setSelectedSellerId] = useState<string>('');
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -79,6 +82,7 @@ export function MeetingsListPage() {
   // Modal de novo upload
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState('');
+  const [selectedPlaybookId, setSelectedPlaybookId] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -101,6 +105,20 @@ export function MeetingsListPage() {
   const [reuploadFile, setReuploadFile] = useState<File | null>(null);
   const [isReuploading, setIsReuploading] = useState(false);
   const [reuploadError, setReuploadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPlaybooks()
+      .then((list) => {
+        if (active) setPlaybooks(list);
+      })
+      .catch(() => {
+        // Falha silenciosa: upload continua funcionando em modo Análise Geral
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isManager) return;
@@ -191,6 +209,8 @@ export function MeetingsListPage() {
   }, [isModalOpen, closeModal]);
 
   const openUploadModal = () => {
+    const defaultPb = playbooks.find((pb) => pb.isDefault);
+    setSelectedPlaybookId(defaultPb ? defaultPb.id : '');
     setTitleError(null);
     setFileError(null);
     setUploadError(null);
@@ -261,7 +281,11 @@ export function MeetingsListPage() {
     try {
       setUploadStep('Gerando URL segura de upload...');
       const { meetingId, uploadUrl, contentType, requiredHeaders } =
-        await requestUploadUrl(trimmedTitle, selectedFile.size);
+        await requestUploadUrl(
+          trimmedTitle,
+          selectedFile.size,
+          selectedPlaybookId || undefined,
+        );
 
       setUploadStep('Enviando vídeo diretamente para o Amazon S3...');
       await uploadVideoToS3(
@@ -901,6 +925,34 @@ export function MeetingsListPage() {
                     {titleError}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="meeting-playbook"
+                  className="block text-sm font-medium text-slate-700"
+                >
+                  Playbook de Auditoria
+                </label>
+                <select
+                  id="meeting-playbook"
+                  disabled={isUploading}
+                  value={selectedPlaybookId}
+                  onChange={(e) => setSelectedPlaybookId(e.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                >
+                  <option value="">Análise Geral (sem playbook)</option>
+                  {playbooks.map((pb) => (
+                    <option key={pb.id} value={pb.id}>
+                      {pb.name} ({pb.methodology})
+                      {pb.isDefault ? ' — Padrão' : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">
+                  O Amazon Bedrock auditará a gravação critério a critério com
+                  base no playbook selecionado.
+                </p>
               </div>
 
               <div>

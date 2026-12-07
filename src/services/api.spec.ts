@@ -2,14 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
   createOrganizationInvite,
+  createPlaybook,
   createWebhook,
   deleteMeeting,
+  deletePlaybook,
   deleteWebhook,
   fetchMeetingById,
   fetchMeetings,
   fetchOrganization,
   fetchOrganizationMembers,
+  fetchPlaybooks,
   fetchWebhooks,
+  generateFollowUpEmail,
   loginUser,
   logoutUser,
   previewOrganizationInvite,
@@ -21,6 +25,7 @@ import {
   testWebhook,
   updateMemberRole,
   updateOrganization,
+  updatePlaybook,
   updateWebhook,
   uploadVideoToS3,
 } from './api';
@@ -470,5 +475,80 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(removeOrganizationMember('u-2')).resolves.toBeUndefined();
+  });
+
+  it('playbooks API, upload com playbookId e generateFollowUpEmail funcionam corretamente', async () => {
+    setAccessToken('access-1');
+
+    const samplePlaybook = {
+      id: 'pb-1',
+      organizationId: 'org-1',
+      name: 'SPIN Selling',
+      methodology: 'SPIN' as const,
+      description: 'Discovery B2B',
+      criteria: [
+        { id: 'c1', title: 'Situação', question: 'Mapeou cenário?', weight: 4 },
+      ],
+      isDefault: true,
+      isActive: true,
+      createdAt: '2026-12-07T10:00:00Z',
+      updatedAt: '2026-12-07T10:00:00Z',
+    };
+
+    fetchMock.mockResolvedValueOnce(jsonResponse([samplePlaybook]));
+    const list = await fetchPlaybooks();
+    expect(list).toHaveLength(1);
+    expect(list[0].methodology).toBe('SPIN');
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(samplePlaybook, 201));
+    const created = await createPlaybook({
+      name: 'SPIN Selling',
+      methodology: 'SPIN',
+      criteria: samplePlaybook.criteria,
+      isDefault: true,
+    });
+    expect(created.id).toBe('pb-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ ...samplePlaybook, name: 'SPIN v2' }),
+    );
+    const updated = await updatePlaybook('pb-1', { name: 'SPIN v2' });
+    expect(updated.name).toBe('SPIN v2');
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(deletePlaybook('pb-1')).resolves.toBeUndefined();
+
+    // requestUploadUrl enviando playbookId
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-99',
+        uploadUrl: 'https://s3.example/upload',
+        contentType: 'video/mp4',
+        expiresInSeconds: 900,
+        requiredHeaders: {
+          'Content-Type': 'video/mp4',
+          'x-amz-meta-playbook-id': 'pb-1',
+        },
+      }),
+    );
+    const uploadRes = await requestUploadUrl('Call SPIN', 4096, 'pb-1');
+    expect(uploadRes.requiredHeaders?.['x-amz-meta-playbook-id']).toBe('pb-1');
+
+    // generateFollowUpEmail
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        tone: 'EXECUTIVE',
+        subject: 'Resumo Executivo — Call SPIN',
+        body: 'Olá,\n\nSegue o resumo da nossa conversa.',
+        generatedAt: '2026-12-07T10:30:00Z',
+        cached: false,
+      }),
+    );
+    const emailRes = await generateFollowUpEmail('m-99', {
+      tone: 'EXECUTIVE',
+      regenerate: true,
+    });
+    expect(emailRes.tone).toBe('EXECUTIVE');
+    expect(emailRes.cached).toBe(false);
   });
 });

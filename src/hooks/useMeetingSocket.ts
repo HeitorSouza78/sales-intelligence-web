@@ -26,6 +26,16 @@ export interface AnalyzedActionItem {
   description: string;
 }
 
+export interface ScorecardCriterionResult {
+  criterionId: string;
+  title: string;
+  weight: number;
+  met: boolean;
+  score: number;
+  evidence?: string;
+  coachingTip?: string;
+}
+
 export interface MeetingAnalyzedEvent {
   meetingId: string;
   status: MeetingStatus;
@@ -34,6 +44,7 @@ export interface MeetingAnalyzedEvent {
   notes?: string | null;
   actionItems: AnalyzedActionItem[];
   audioUrl?: string;
+  scorecardResults?: ScorecardCriterionResult[];
 }
 
 interface UseMeetingSocketOptions {

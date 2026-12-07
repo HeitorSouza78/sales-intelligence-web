@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   ChevronRight,
+  ClipboardCheck,
   LogOut,
   Menu,
   Users,
@@ -30,12 +31,19 @@ export function AppShell() {
 
   const isIntegrationsRoute = pathname.startsWith('/integrations');
   const isTeamRoute = pathname.startsWith('/team');
+  const isPlaybooksRoute = pathname.startsWith('/playbooks');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
 
   const navItems = [
     { to: '/', label: 'Reuniões', icon: Video, end: true },
     ...(isManager
       ? [
+          {
+            to: '/playbooks',
+            label: 'Playbooks',
+            icon: ClipboardCheck,
+            end: false,
+          },
           { to: '/team', label: 'Equipe', icon: Users, end: false },
           {
             to: '/integrations',
@@ -217,6 +225,8 @@ export function AppShell() {
             />
             {isIntegrationsRoute ? (
               <span className="font-semibold text-slate-900">Integrações</span>
+            ) : isPlaybooksRoute ? (
+              <span className="font-semibold text-slate-900">Playbooks</span>
             ) : isTeamRoute ? (
               <span className="font-semibold text-slate-900">Equipe</span>
             ) : isMeetingDetailRoute ? (

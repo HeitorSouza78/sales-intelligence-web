@@ -7,6 +7,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MeetingsListPage } from './pages/MeetingsListPage';
+import { PlaybooksPage } from './pages/PlaybooksPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { TeamPage } from './pages/TeamPage';
 
@@ -31,6 +32,7 @@ export function App() {
               <Route path="/" element={<MeetingsListPage />} />
               <Route path="/meetings/:id" element={<MeetingDetailPage />} />
               <Route element={<ManagerRoute />}>
+                <Route path="/playbooks" element={<PlaybooksPage />} />
                 <Route path="/team" element={<TeamPage />} />
                 <Route path="/integrations" element={<IntegrationsPage />} />
               </Route>

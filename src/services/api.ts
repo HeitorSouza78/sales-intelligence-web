@@ -2,6 +2,7 @@ import type {
   AnalyzedActionItem,
   MeetingAnalysisType,
   MeetingStatus,
+  ScorecardCriterionResult,
 } from '../hooks/useMeetingSocket';
 import {
   clearAuthTokens,
@@ -197,6 +198,64 @@ export interface WebhookTestResult {
   durationMs: number;
 }
 
+export type PlaybookMethodology = 'SPIN' | 'BANT' | 'MEDDIC' | 'GPCT' | 'CUSTOM';
+
+export interface PlaybookCriterion {
+  id: string;
+  title: string;
+  question: string;
+  weight: number;
+}
+
+export interface PlaybookItem {
+  id: string;
+  organizationId: string;
+  name: string;
+  methodology: PlaybookMethodology;
+  description: string | null;
+  criteria: PlaybookCriterion[];
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePlaybookInput {
+  name: string;
+  methodology: PlaybookMethodology;
+  description?: string;
+  criteria: PlaybookCriterion[];
+  isDefault?: boolean;
+}
+
+export interface UpdatePlaybookInput {
+  name?: string;
+  methodology?: PlaybookMethodology;
+  description?: string;
+  criteria?: PlaybookCriterion[];
+  isDefault?: boolean;
+  isActive?: boolean;
+}
+
+export type FollowUpTone = 'CONSULTATIVE' | 'DIRECT' | 'EXECUTIVE';
+
+export interface FollowUpEmailStored {
+  tone: FollowUpTone;
+  subject: string;
+  body: string;
+  generatedAt: string;
+}
+
+export interface FollowUpEmailResponse extends FollowUpEmailStored {
+  cached: boolean;
+}
+
+export interface MeetingPlaybookSummary {
+  id: string;
+  name: string;
+  methodology: PlaybookMethodology | string;
+}
+
 export interface MeetingDetailResponse {
   id: string;
   title: string;
@@ -205,6 +264,9 @@ export interface MeetingDetailResponse {
   audioUrl: string | null;
   status: MeetingStatus;
   userId: string;
+  playbook?: MeetingPlaybookSummary | null;
+  scorecardResults?: ScorecardCriterionResult[] | null;
+  followUpEmail?: FollowUpEmailStored | null;
   createdAt: string;
   updatedAt: string;
   complianceScore: {
@@ -477,11 +539,16 @@ export async function fetchMeetingById(
 export async function requestUploadUrl(
   title: string,
   fileSize: number,
+  playbookId?: string,
 ): Promise<UploadUrlResponse> {
   const res = await authFetch('/meetings/upload-url', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, fileSize }),
+    body: JSON.stringify({
+      title,
+      fileSize,
+      ...(playbookId ? { playbookId } : {}),
+    }),
   });
 
   if (res.status === 413) {
@@ -492,8 +559,13 @@ export async function requestUploadUrl(
       'Limite de uploads por minuto atingido. Aguarde um instante.',
     );
   }
-  if (res.status === 400) {
-    throw new Error('Título ou tamanho do arquivo inválido.');
+  if (res.status === 400 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Título, playbook ou tamanho do arquivo inválido.',
+      ),
+    );
   }
   if (!res.ok) {
     throw new Error('Não foi possível iniciar o envio do vídeo.');
@@ -774,4 +846,114 @@ export async function previewOrganizationInvite(
     throw new Error('Não foi possível validar o convite no momento.');
   }
   return res.json() as Promise<InvitePreviewResponse>;
+}
+
+export async function fetchPlaybooks(): Promise<PlaybookItem[]> {
+  const res = await authFetch('/playbooks');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os playbooks da organização.');
+  }
+  return res.json() as Promise<PlaybookItem[]>;
+}
+
+export async function createPlaybook(
+  input: CreatePlaybookInput,
+): Promise<PlaybookItem> {
+  const res = await authFetch('/playbooks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem criar playbooks.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Dados do playbook inválidos. Verifique nome e critérios.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível criar o playbook no momento.');
+  }
+  return res.json() as Promise<PlaybookItem>;
+}
+
+export async function updatePlaybook(
+  id: string,
+  input: UpdatePlaybookInput,
+): Promise<PlaybookItem> {
+  const res = await authFetch(`/playbooks/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem editar playbooks.');
+  }
+  if (res.status === 404) {
+    throw new Error('Playbook não encontrado.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Dados inválidos ao atualizar playbook.'),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível atualizar o playbook no momento.');
+  }
+  return res.json() as Promise<PlaybookItem>;
+}
+
+export async function deletePlaybook(id: string): Promise<void> {
+  const res = await authFetch(`/playbooks/${id}`, {
+    method: 'DELETE',
+  });
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem excluir playbooks.');
+  }
+  if (res.status === 404) {
+    throw new Error('Playbook não encontrado.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível excluir o playbook.');
+  }
+}
+
+export async function generateFollowUpEmail(
+  meetingId: string,
+  options?: { tone?: FollowUpTone; regenerate?: boolean },
+): Promise<FollowUpEmailResponse> {
+  const res = await authFetch(`/meetings/${meetingId}/follow-up-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      tone: options?.tone ?? 'CONSULTATIVE',
+      ...(options?.regenerate ? { regenerate: true } : {}),
+    }),
+  });
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar o e-mail de follow-up para esta reunião.',
+      ),
+    );
+  }
+  if (res.status === 429) {
+    throw new Error(
+      'Muitas gerações em sequência. Aguarde um instante e tente novamente.',
+    );
+  }
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar o e-mail de follow-up no momento.',
+      ),
+    );
+  }
+  return res.json() as Promise<FollowUpEmailResponse>;
 }
