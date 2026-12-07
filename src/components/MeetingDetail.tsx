@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   Calendar,
   Check,
   CheckCircle2,
@@ -13,7 +14,10 @@ import {
   FileText,
   Lightbulb,
   Mail,
+  MessageSquareText,
+  Play,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -28,7 +32,10 @@ import {
   type MeetingAnalysisType,
   type MeetingAnalyzedEvent,
   type MeetingStatus,
+  type ObjectionItem,
+  type ObjectionSeverity,
   type ScorecardCriterionResult,
+  type TranscriptSegment,
   useMeetingSocket,
 } from '../hooks/useMeetingSocket';
 import {
@@ -93,10 +100,66 @@ const FOLLOW_UP_TONE_OPTIONS: Array<{
   },
 ];
 
+const OBJECTION_SEVERITY_META: Record<
+  ObjectionSeverity,
+  { label: string; badgeClass: string }
+> = {
+  HIGH: {
+    label: 'Alta',
+    badgeClass: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+  },
+  MEDIUM: {
+    label: 'Média',
+    badgeClass: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  },
+  LOW: {
+    label: 'Baixa',
+    badgeClass: 'bg-slate-100 text-slate-700 ring-slate-600/15',
+  },
+};
+
+function formatMmSs(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function TimestampPill({
+  seconds,
+  onSeek,
+}: {
+  seconds: number;
+  onSeek: (sec: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSeek(seconds)}
+      title={`Ir para ${formatMmSs(seconds)} no vídeo`}
+      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-indigo-700 ring-1 ring-inset ring-indigo-600/20 transition hover:bg-indigo-100"
+    >
+      <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+      {formatMmSs(seconds)}
+    </button>
+  );
+}
+
 export function MeetingDetail({ meetingId }: MeetingDetailProps) {
+  const [searchParams] = useSearchParams();
+  const initialTimestampParam = searchParams.get('t');
+  const parsedInitialSeek =
+    initialTimestampParam !== null && /^\d+$/.test(initialTimestampParam)
+      ? Number(initialTimestampParam)
+      : null;
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pendingSeekRef = useRef<number | null>(parsedInitialSeek);
+
   const [title, setTitle] = useState('Carregando reunião...');
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState('');
+  const [currentTime, setCurrentTime] = useState(0);
   const [status, setStatus] = useState<MeetingStatus>('PENDING');
   const [complianceScore, setComplianceScore] = useState<number | null>(null);
   const [meetingType, setMeetingType] = useState<MeetingAnalysisType | null>(
@@ -108,11 +171,42 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const [scorecardResults, setScorecardResults] = useState<
     ScorecardCriterionResult[] | null
   >(null);
+  const [transcriptSegments, setTranscriptSegments] = useState<
+    TranscriptSegment[] | null
+  >(null);
+  const [objections, setObjections] = useState<ObjectionItem[] | null>(null);
+  const [transcriptQuery, setTranscriptQuery] = useState('');
   const [cachedFollowUp, setCachedFollowUp] =
     useState<FollowUpEmailStored | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
+
+  const seekTo = useCallback((seconds: number) => {
+    const safeSec = Math.max(0, seconds);
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = safeSec;
+    setCurrentTime(safeSec);
+    void video.play().catch(() => {
+      // Autoplay pode ser bloqueado se não houver interação prévia
+    });
+    if (typeof video.scrollIntoView === 'function') {
+      video.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
+
+  const handleVideoLoadedMetadata = () => {
+    if (pendingSeekRef.current !== null && videoRef.current) {
+      const target = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      videoRef.current.currentTime = target;
+      setCurrentTime(target);
+      void videoRef.current.play().catch(() => {
+        // Ignora bloqueio de autoplay inicial
+      });
+    }
+  };
 
   // Modal de E-mail de Follow-up
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -139,10 +233,13 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
           data.actionItems.map((item) => ({
             type: item.type,
             description: item.description,
+            timestampSeconds: item.timestampSeconds ?? null,
           })),
         );
         setPlaybook(data.playbook ?? null);
         setScorecardResults(data.scorecardResults ?? null);
+        setTranscriptSegments(data.transcriptSegments ?? null);
+        setObjections(data.objections ?? null);
         setCachedFollowUp(data.followUpEmail ?? null);
       })
       .catch((err: Error) => {
@@ -168,6 +265,12 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       if (data.scorecardResults) {
         setScorecardResults(data.scorecardResults);
       }
+      if (data.objections) {
+        setObjections(data.objections);
+      }
+      if (data.transcriptSegments) {
+        setTranscriptSegments(data.transcriptSegments);
+      }
       setLiveAnnouncement(
         `Análise da reunião concluída em tempo real. Pontuação de conformidade: ${data.complianceScore} de 100, com ${data.actionItems.length} item(ns) de ação identificados.`,
       );
@@ -177,6 +280,17 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const isCompleted = status === 'COMPLETED';
   const statusInfo = getMeetingStatusPresentation(status);
   const { summary, keywords } = parseNotes(notes);
+
+  const filteredSegments = useMemo(() => {
+    if (!transcriptSegments) return [];
+    const q = transcriptQuery.trim().toLowerCase();
+    if (!q) return transcriptSegments;
+    return transcriptSegments.filter(
+      (seg) =>
+        seg.text.toLowerCase().includes(q) ||
+        (seg.speaker?.toLowerCase().includes(q) ?? false),
+    );
+  }, [transcriptSegments, transcriptQuery]);
 
   const runEmailGeneration = async (tone: FollowUpTone, regenerate: boolean) => {
     setIsGeneratingEmail(true);
@@ -418,9 +532,14 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                   <div className="bg-slate-950">
                     {videoUrl ? (
                       <video
+                        ref={videoRef}
                         controls
                         preload="metadata"
                         src={videoUrl}
+                        onLoadedMetadata={handleVideoLoadedMetadata}
+                        onTimeUpdate={(e) =>
+                          setCurrentTime(e.currentTarget.currentTime)
+                        }
                         className="aspect-video w-full"
                       >
                         Seu navegador não suporta a reprodução de vídeo.
@@ -513,6 +632,171 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                 )}
               </aside>
             </div>
+
+            {/* Transcrição Sincronizada */}
+            <section
+              aria-label="Transcrição sincronizada"
+              className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+            >
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2">
+                  <MessageSquareText
+                    className="h-5 w-5 text-indigo-600"
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Transcrição Sincronizada
+                  </h2>
+                  {transcriptSegments && transcriptSegments.length > 0 && (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-600">
+                      {transcriptSegments.length} trecho(s)
+                    </span>
+                  )}
+                </div>
+
+                {transcriptSegments && transcriptSegments.length > 0 && (
+                  <div className="relative w-full sm:w-64">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={transcriptQuery}
+                      onChange={(e) => setTranscriptQuery(e.target.value)}
+                      placeholder="Buscar na transcrição..."
+                      aria-label="Buscar palavra-chave na transcrição"
+                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {!isCompleted ? (
+                <p className="text-sm text-slate-600">
+                  Aguardando transcrição com timestamps pelo pipeline AWS...
+                </p>
+              ) : !transcriptSegments || transcriptSegments.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-xs text-slate-500">
+                  Esta gravação foi processada antes da sincronização de
+                  timestamps por trecho. Novos envios exibirão automaticamente a
+                  transcrição clicável aqui.
+                </p>
+              ) : filteredSegments.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Nenhum trecho encontrado para &ldquo;{transcriptQuery}&rdquo;.
+                </p>
+              ) : (
+                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {filteredSegments.map((seg, idx) => {
+                    const isActive =
+                      currentTime >= seg.startSeconds &&
+                      currentTime <= seg.endSeconds;
+                    return (
+                      <button
+                        key={`${seg.startSeconds}-${idx}`}
+                        type="button"
+                        onClick={() => seekTo(seg.startSeconds)}
+                        className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                          isActive
+                            ? 'border-indigo-300 bg-indigo-50/80 shadow-xs'
+                            : 'border-transparent bg-slate-50/60 hover:border-slate-200 hover:bg-slate-100/70'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                            isActive
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-white text-indigo-700 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          {formatMmSs(seg.startSeconds)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          {seg.speaker && (
+                            <span className="mr-2 font-mono text-[11px] font-semibold text-slate-500">
+                              {seg.speaker}
+                            </span>
+                          )}
+                          <span className="text-sm leading-relaxed text-slate-800">
+                            {seg.text}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Objeções Comerciais da Reunião */}
+            {objections && objections.length > 0 && (
+              <section
+                aria-label="Objeções comerciais detectadas"
+                className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle
+                      className="h-5 w-5 text-amber-600"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Objeções Comerciais Detectadas
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                    {objections.length} objeção(ões)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {objections.map((obj, idx) => {
+                    const sevMeta =
+                      OBJECTION_SEVERITY_META[obj.severity ?? 'MEDIUM'];
+                    return (
+                      <div
+                        key={`${obj.category}-${idx}`}
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+                              {obj.category}
+                            </span>
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${sevMeta.badgeClass}`}
+                            >
+                              Severidade {sevMeta.label}
+                            </span>
+                          </div>
+                          {typeof obj.timestampSeconds === 'number' && (
+                            <TimestampPill
+                              seconds={obj.timestampSeconds}
+                              onSeek={seekTo}
+                            />
+                          )}
+                        </div>
+
+                        <p className="mt-2.5 text-sm font-medium text-slate-900">
+                          {obj.objection}
+                        </p>
+
+                        {obj.handlingFeedback && (
+                          <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs leading-relaxed text-indigo-900">
+                            <Lightbulb
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600"
+                              aria-hidden="true"
+                            />
+                            <span>{obj.handlingFeedback}</span>
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Resumo Executivo */}
             <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
@@ -609,6 +893,12 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
+                          {typeof item.timestampSeconds === 'number' && (
+                            <TimestampPill
+                              seconds={item.timestampSeconds}
+                              onSeek={seekTo}
+                            />
+                          )}
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
                               item.met
@@ -704,12 +994,18 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                           className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600"
                           aria-hidden="true"
                         />
-                        <div className="flex-1">
+                        <div className="flex flex-1 flex-wrap items-center gap-2">
                           <span
-                            className={`mr-2 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${typeMeta.badgeClass}`}
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${typeMeta.badgeClass}`}
                           >
                             {typeMeta.label}
                           </span>
+                          {typeof item.timestampSeconds === 'number' && (
+                            <TimestampPill
+                              seconds={item.timestampSeconds}
+                              onSeek={seekTo}
+                            />
+                          )}
                           <span className="text-sm text-slate-800">
                             {item.description}
                           </span>

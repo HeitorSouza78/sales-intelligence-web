@@ -7,6 +7,7 @@ import {
   deleteMeeting,
   deletePlaybook,
   deleteWebhook,
+  fetchCoachingOverview,
   fetchMeetingById,
   fetchMeetings,
   fetchOrganization,
@@ -550,5 +551,85 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     });
     expect(emailRes.tone).toBe('EXECUTIVE');
     expect(emailRes.cached).toBe(false);
+  });
+
+  it('fetchCoachingOverview e fetchMeetingById suportam métricas de coaching, transcrição sincronizada e objeções', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        days: 30,
+        playbookId: 'pb-1',
+        kpis: {
+          totalMeetings: 4,
+          avgComplianceScore: 82.5,
+          avgScoreDelta: 4.5,
+          totalObjections: 3,
+          topPerformer: {
+            userId: 'u-1',
+            name: 'Ana',
+            avgScore: 91,
+            meetingsCount: 2,
+          },
+        },
+        sellerRanking: [],
+        weeklyEvolution: [],
+        topObjections: [],
+        scorecardGaps: [],
+      }),
+    );
+    const overview = await fetchCoachingOverview({
+      days: 30,
+      playbookId: 'pb-1',
+    });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/coaching/overview?days=30&playbookId=pb-1',
+    );
+    expect(overview.kpis.avgComplianceScore).toBe(82.5);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(fetchCoachingOverview({ days: 7 })).rejects.toThrow(
+      'Apenas gestores podem acessar o painel de Coaching.',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'm-1',
+        title: 'Negociação',
+        scheduledAt: '2026-12-07T10:00:00Z',
+        videoUrl: 'https://s3.example/video.mp4',
+        audioUrl: null,
+        status: 'COMPLETED',
+        userId: 'u-1',
+        createdAt: '2026-12-07T10:00:00Z',
+        updatedAt: '2026-12-07T10:05:00Z',
+        complianceScore: null,
+        transcriptSegments: [
+          { startSeconds: 0, endSeconds: 10, text: 'Olá!' },
+        ],
+        objections: [
+          {
+            category: 'Preço / Orçamento',
+            objection: 'Caro',
+            timestampSeconds: 5,
+            severity: 'HIGH',
+          },
+        ],
+        actionItems: [
+          {
+            id: 'a-1',
+            type: 'TASK',
+            description: 'Enviar proposta',
+            timestampSeconds: 8,
+            createdAt: '2026-12-07T10:05:00Z',
+            updatedAt: '2026-12-07T10:05:00Z',
+          },
+        ],
+      }),
+    );
+    const detail = await fetchMeetingById('m-1');
+    expect(detail.transcriptSegments).toHaveLength(1);
+    expect(detail.objections?.[0].timestampSeconds).toBe(5);
+    expect(detail.actionItems[0].timestampSeconds).toBe(8);
   });
 });

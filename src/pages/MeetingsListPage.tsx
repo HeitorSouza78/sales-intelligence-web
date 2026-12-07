@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Calendar,
@@ -65,11 +65,14 @@ export function MeetingsListPage() {
   const { user } = useAuth();
   const isManager = user?.role === 'MANAGER';
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialSellerId = searchParams.get('userId') ?? '';
 
   const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
   const [teamMembers, setTeamMembers] = useState<OrganizationMemberItem[]>([]);
   const [playbooks, setPlaybooks] = useState<PlaybookItem[]>([]);
-  const [selectedSellerId, setSelectedSellerId] = useState<string>('');
+  const [selectedSellerId, setSelectedSellerId] =
+    useState<string>(initialSellerId);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -544,8 +547,14 @@ export function MeetingsListPage() {
               aria-label="Filtrar por vendedor"
               value={selectedSellerId}
               onChange={(e) => {
+                const nextId = e.target.value;
                 setIsLoading(true);
-                setSelectedSellerId(e.target.value);
+                setSelectedSellerId(nextId);
+                if (nextId) {
+                  setSearchParams({ userId: nextId }, { replace: true });
+                } else {
+                  setSearchParams({}, { replace: true });
+                }
               }}
               className="h-10 rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-xs transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none sm:w-56"
             >

@@ -24,6 +24,24 @@ export type MeetingAnalysisType =
 export interface AnalyzedActionItem {
   type: 'OBJECTION' | 'TASK' | 'BUDGET';
   description: string;
+  timestampSeconds?: number | null;
+}
+
+export interface TranscriptSegment {
+  startSeconds: number;
+  endSeconds: number;
+  speaker?: string;
+  text: string;
+}
+
+export type ObjectionSeverity = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface ObjectionItem {
+  category: string;
+  objection: string;
+  timestampSeconds?: number;
+  severity?: ObjectionSeverity;
+  handlingFeedback?: string;
 }
 
 export interface ScorecardCriterionResult {
@@ -34,6 +52,7 @@ export interface ScorecardCriterionResult {
   score: number;
   evidence?: string;
   coachingTip?: string;
+  timestampSeconds?: number;
 }
 
 export interface MeetingAnalyzedEvent {
@@ -45,6 +64,8 @@ export interface MeetingAnalyzedEvent {
   actionItems: AnalyzedActionItem[];
   audioUrl?: string;
   scorecardResults?: ScorecardCriterionResult[];
+  objections?: ObjectionItem[];
+  transcriptSegments?: TranscriptSegment[];
 }
 
 interface UseMeetingSocketOptions {

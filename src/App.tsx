@@ -4,6 +4,7 @@ import { ManagerRoute } from './components/ManagerRoute';
 import { MeetingDetail } from './components/MeetingDetail';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
+import { CoachingPage } from './pages/CoachingPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { MeetingsListPage } from './pages/MeetingsListPage';
@@ -32,6 +33,7 @@ export function App() {
               <Route path="/" element={<MeetingsListPage />} />
               <Route path="/meetings/:id" element={<MeetingDetailPage />} />
               <Route element={<ManagerRoute />}>
+                <Route path="/coaching" element={<CoachingPage />} />
                 <Route path="/playbooks" element={<PlaybooksPage />} />
                 <Route path="/team" element={<TeamPage />} />
                 <Route path="/integrations" element={<IntegrationsPage />} />

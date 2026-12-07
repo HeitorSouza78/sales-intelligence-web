@@ -2,7 +2,9 @@ import type {
   AnalyzedActionItem,
   MeetingAnalysisType,
   MeetingStatus,
+  ObjectionItem,
   ScorecardCriterionResult,
+  TranscriptSegment,
 } from '../hooks/useMeetingSocket';
 import {
   clearAuthTokens,
@@ -267,6 +269,8 @@ export interface MeetingDetailResponse {
   playbook?: MeetingPlaybookSummary | null;
   scorecardResults?: ScorecardCriterionResult[] | null;
   followUpEmail?: FollowUpEmailStored | null;
+  transcriptSegments?: TranscriptSegment[] | null;
+  objections?: ObjectionItem[] | null;
   createdAt: string;
   updatedAt: string;
   complianceScore: {
@@ -956,4 +960,92 @@ export async function generateFollowUpEmail(
     );
   }
   return res.json() as Promise<FollowUpEmailResponse>;
+}
+
+export type CoachingDaysWindow = 7 | 30 | 90;
+
+export interface CoachingTopPerformer {
+  userId: string;
+  name: string;
+  avgScore: number;
+  meetingsCount: number;
+}
+
+export interface CoachingKpis {
+  totalMeetings: number;
+  avgComplianceScore: number | null;
+  avgScoreDelta: number | null;
+  totalObjections: number;
+  topPerformer: CoachingTopPerformer | null;
+}
+
+export interface SellerRankingItem {
+  userId: string;
+  name: string;
+  email: string;
+  meetingsCount: number;
+  avgScore: number | null;
+  previousAvgScore: number | null;
+  trendDelta: number | null;
+  objectionsCount: number;
+  weakestCriterion: string | null;
+}
+
+export interface WeeklyEvolutionPoint {
+  weekStart: string;
+  weekLabel: string;
+  avgScore: number | null;
+  meetingsCount: number;
+}
+
+export interface TopObjectionItem {
+  category: string;
+  count: number;
+  percentage: number;
+  sampleMeetingId: string;
+  sampleMeetingTitle: string;
+  sampleTimestampSeconds: number | null;
+}
+
+export interface ScorecardGapItem {
+  criterionTitle: string;
+  missRate: number;
+  avgScore: number;
+  evaluatedCount: number;
+}
+
+export interface CoachingOverviewResponse {
+  days: CoachingDaysWindow;
+  playbookId: string | null;
+  kpis: CoachingKpis;
+  sellerRanking: SellerRankingItem[];
+  weeklyEvolution: WeeklyEvolutionPoint[];
+  topObjections: TopObjectionItem[];
+  scorecardGaps: ScorecardGapItem[];
+}
+
+export async function fetchCoachingOverview(options?: {
+  days?: CoachingDaysWindow;
+  playbookId?: string;
+}): Promise<CoachingOverviewResponse> {
+  const params = new URLSearchParams();
+  if (options?.days) params.set('days', String(options.days));
+  if (options?.playbookId) params.set('playbookId', options.playbookId);
+  const query = params.toString();
+
+  const res = await authFetch(
+    `/coaching/overview${query ? `?${query}` : ''}`,
+  );
+  if (res.status === 403) {
+    throw new Error('Apenas gestores podem acessar o painel de Coaching.');
+  }
+  if (res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Filtros de coaching inválidos.'),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os indicadores de coaching.');
+  }
+  return res.json() as Promise<CoachingOverviewResponse>;
 }
