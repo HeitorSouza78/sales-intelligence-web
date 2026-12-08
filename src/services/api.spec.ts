@@ -17,6 +17,7 @@ import {
   fetchOrganization,
   fetchOrganizationMembers,
   fetchPlaybooks,
+  fetchWebhookDeliveries,
   fetchWebhooks,
   generateFollowUpEmail,
   importMeetingFromUrl,
@@ -27,6 +28,7 @@ import {
   removeOrganizationMember,
   reprocessMeeting,
   requestUploadUrl,
+  retryWebhookDelivery,
   revokeOrganizationInvite,
   syncCalendar,
   testWebhook,
@@ -735,5 +737,61 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(disconnectCalendar()).resolves.toBeUndefined();
+  });
+
+  it('outbox API: lista histórico de entregas com summary e executa reenvio manual', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        items: [
+          {
+            id: 'del-1',
+            eventType: 'MEETING_COMPLETED',
+            status: 'DEAD_LETTER',
+            attemptCount: 5,
+            maxAttempts: 5,
+            lastHttpStatus: 502,
+            lastError: 'HTTP 502 Bad Gateway',
+            nextAttemptAt: '2026-12-07T11:00:00Z',
+            deliveredAt: null,
+            createdAt: '2026-12-07T10:00:00Z',
+            endpoint: {
+              id: 'wh-1',
+              name: 'CRM',
+              url: 'https://crm.example.com/hook',
+              description: 'CRM',
+            },
+            meeting: { id: 'm-1', title: 'Call Acme' },
+          },
+        ],
+        summary: {
+          deliveredLast24h: 10,
+          pendingOrRetrying: 1,
+          deadLetter: 1,
+        },
+      }),
+    );
+    const history = await fetchWebhookDeliveries({
+      endpointId: 'wh-1',
+      status: 'DEAD_LETTER',
+      limit: 25,
+    });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/integrations/webhooks/deliveries?endpointId=wh-1&status=DEAD_LETTER&limit=25',
+    );
+    expect(history.summary.deadLetter).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...history.items[0],
+        status: 'PENDING',
+        attemptCount: 0,
+        lastError: null,
+      }),
+    );
+    const retried = await retryWebhookDelivery('del-1');
+    expect(retried.status).toBe('PENDING');
+    expect(retried.attemptCount).toBe(0);
   });
 });

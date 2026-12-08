@@ -220,6 +220,47 @@ export interface WebhookTestResult {
   durationMs: number;
 }
 
+export type WebhookDeliveryStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'DELIVERED'
+  | 'RETRYING'
+  | 'DEAD_LETTER';
+
+export interface OutboxDeliveryListItem {
+  id: string;
+  eventType: string;
+  status: WebhookDeliveryStatus;
+  attemptCount: number;
+  maxAttempts: number;
+  lastHttpStatus: number | null;
+  lastError: string | null;
+  nextAttemptAt: string;
+  deliveredAt: string | null;
+  createdAt: string;
+  endpoint: {
+    id: string;
+    name: string;
+    url: string;
+    description: string;
+  };
+  meeting: {
+    id: string;
+    title: string;
+  } | null;
+}
+
+export interface OutboxDeliverySummary {
+  deliveredLast24h: number;
+  pendingOrRetrying: number;
+  deadLetter: number;
+}
+
+export interface WebhookDeliveriesListResponse {
+  items: OutboxDeliveryListItem[];
+  summary: OutboxDeliverySummary;
+}
+
 export type PlaybookMethodology = 'SPIN' | 'BANT' | 'MEDDIC' | 'GPCT' | 'CUSTOM';
 
 export interface PlaybookCriterion {
@@ -736,6 +777,59 @@ export async function testWebhook(id: string): Promise<WebhookTestResult> {
     throw new Error('Não foi possível disparar o teste do webhook.');
   }
   return res.json() as Promise<WebhookTestResult>;
+}
+
+export async function fetchWebhookDeliveries(options?: {
+  endpointId?: string;
+  status?: WebhookDeliveryStatus;
+  limit?: number;
+}): Promise<WebhookDeliveriesListResponse> {
+  const params = new URLSearchParams();
+  if (options?.endpointId) params.set('endpointId', options.endpointId);
+  if (options?.status) params.set('status', options.status);
+  if (options?.limit) params.set('limit', String(options.limit));
+  const query = params.toString();
+
+  const res = await authFetch(
+    `/integrations/webhooks/deliveries${query ? `?${query}` : ''}`,
+  );
+  if (res.status === 403) {
+    throw new Error(
+      'Apenas gestores podem visualizar o histórico de entregas de webhooks.',
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o histórico de entregas.');
+  }
+  return res.json() as Promise<WebhookDeliveriesListResponse>;
+}
+
+export async function retryWebhookDelivery(
+  deliveryId: string,
+): Promise<OutboxDeliveryListItem> {
+  const res = await authFetch(
+    `/integrations/webhooks/deliveries/${deliveryId}/retry`,
+    {
+      method: 'POST',
+    },
+  );
+  if (res.status === 400 || res.status === 404 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível reenviar esta entrega de webhook.',
+      ),
+    );
+  }
+  if (res.status === 429) {
+    throw new Error(
+      'Muitos reenvios em sequência. Aguarde um instante e tente novamente.',
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível reenviar a entrega no momento.');
+  }
+  return res.json() as Promise<OutboxDeliveryListItem>;
 }
 
 export async function fetchOrganization(): Promise<OrganizationSummary> {

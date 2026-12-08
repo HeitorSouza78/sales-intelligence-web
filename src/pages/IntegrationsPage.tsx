@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AutoCaptureSection } from '../components/AutoCaptureSection';
+import { WebhookOutboxHistory } from '../components/WebhookOutboxHistory';
 import { useAuth } from '../hooks/useAuth';
 import {
   type CreatedWebhookEndpoint,
@@ -818,6 +819,9 @@ export function IntegrationsPage() {
           </div>
         )}
       </main>
+
+      {/* Histórico de Entregas (Outbox) — exclusivo para MANAGER */}
+      <WebhookOutboxHistory webhooks={webhooks} />
 
       {/* Bloco de Referência Técnica (Payload + Assinatura HMAC) */}
       <section
