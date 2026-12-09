@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   LogOut,
   Menu,
+  Swords,
   Users,
   Video,
   Webhook,
@@ -34,10 +35,12 @@ export function AppShell() {
   const isTeamRoute = pathname.startsWith('/team');
   const isPlaybooksRoute = pathname.startsWith('/playbooks');
   const isCoachingRoute = pathname.startsWith('/coaching');
+  const isRoleplayRoute = pathname.startsWith('/roleplay');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
 
   const navItems = [
     { to: '/', label: 'Reuniões', icon: Video, end: true },
+    { to: '/roleplay', label: 'Roleplay IA', icon: Swords, end: false },
     ...(isManager
       ? [
           {
@@ -233,6 +236,8 @@ export function AppShell() {
             />
             {isIntegrationsRoute ? (
               <span className="font-semibold text-slate-900">Integrações</span>
+            ) : isRoleplayRoute ? (
+              <span className="font-semibold text-slate-900">Roleplay IA</span>
             ) : isCoachingRoute ? (
               <span className="font-semibold text-slate-900">Coaching</span>
             ) : isPlaybooksRoute ? (

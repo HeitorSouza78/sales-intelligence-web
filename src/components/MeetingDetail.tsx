@@ -25,6 +25,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Swords,
   Tag,
   TrendingUp,
   Video,
@@ -1199,6 +1200,16 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                             <span>{obj.handlingFeedback}</span>
                           </p>
                         )}
+
+                        <div className="mt-3 flex justify-end">
+                          <Link
+                            to={`/roleplay?meetingId=${encodeURIComponent(meetingId)}&objectionIndex=${idx}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                          >
+                            <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+                            Treinar esta objeção
+                          </Link>
+                        </div>
                       </div>
                     );
                   })}
@@ -1345,13 +1356,21 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                               />
                             )}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopyText(copyId, rw.whatToSayNext)
-                            }
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                          >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to={`/roleplay?meetingId=${encodeURIComponent(meetingId)}&topic=${encodeURIComponent(rw.topic)}`}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                            >
+                              <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+                              Treinar esta objeção
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyText(copyId, rw.whatToSayNext)
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                            >
                             {copiedKey === copyId ? (
                               <>
                                 <Check
@@ -1366,7 +1385,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                                 Copiar script
                               </>
                             )}
-                          </button>
+                            </button>
+                          </div>
                         </div>
 
                         <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">

@@ -12,6 +12,7 @@ import {
   MessageSquareWarning,
   Play,
   ShieldCheck,
+  Swords,
   TrendingUp,
   Video,
 } from 'lucide-react';
@@ -667,6 +668,13 @@ export function CoachingPage() {
                               {obj.sampleTimestampSeconds !== null
                                 ? ` (${formatMmSs(obj.sampleTimestampSeconds)})`
                                 : ''}
+                            </Link>
+                            <Link
+                              to={`/roleplay?meetingId=${encodeURIComponent(obj.sampleMeetingId)}&category=${encodeURIComponent(obj.category)}`}
+                              className="inline-flex items-center gap-1 rounded-full bg-slate-950 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-slate-800"
+                            >
+                              <Swords className="h-2.5 w-2.5" aria-hidden="true" />
+                              Praticar no Roleplay
                             </Link>
                           </div>
                         </div>

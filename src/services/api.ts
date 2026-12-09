@@ -1365,3 +1365,254 @@ export async function syncCalendar(): Promise<CalendarSyncResponse> {
   }
   return res.json() as Promise<CalendarSyncResponse>;
 }
+
+// ─── Roleplay IA (Fase 12) ─────────────────────────────────────────────────
+
+export type RoleplayStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
+export type RoleplayDifficulty = 'REALISTIC' | 'HARD';
+
+export interface RoleplayScenarioCriterion {
+  title: string;
+  question: string;
+  weight: number;
+}
+
+export interface RoleplayScenarioContext {
+  prospectPersona: string;
+  companyContext: string;
+  targetObjection: string;
+  objectionCategory?: string;
+  originalSnippet?: string;
+  playbookName?: string;
+  criteria?: RoleplayScenarioCriterion[];
+}
+
+export interface RoleplayMessage {
+  id: string;
+  role: 'PROSPECT' | 'SELLER';
+  content: string;
+  createdAt: string;
+  coachHint?: string;
+}
+
+export interface RoleplayPlaybookCriterionResult {
+  criterionTitle: string;
+  passed: boolean;
+  feedback: string;
+}
+
+export interface RoleplayEvaluation {
+  overallScore: number;
+  objectionHandled: boolean;
+  summary: string;
+  strengths: string[];
+  improvements: string[];
+  playbookResults: RoleplayPlaybookCriterionResult[];
+  idealResponseExample: string;
+}
+
+export interface RecommendedRoleplayScenario {
+  id: string;
+  sourceType: 'OBJECTION' | 'SCORECARD_GAP' | 'COACHING_REWRITE';
+  meetingId: string;
+  meetingTitle: string;
+  meetingDate: string;
+  objectionIndex?: number;
+  category: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH';
+  targetObjection: string;
+  playbookId: string | null;
+  playbookName: string | null;
+}
+
+export interface RoleplayPlaybookOption {
+  id: string;
+  name: string;
+  methodology: string;
+}
+
+export interface RoleplayScenariosResponse {
+  recommended: RecommendedRoleplayScenario[];
+  playbooks: RoleplayPlaybookOption[];
+}
+
+export interface RoleplaySessionOwner {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface RoleplaySessionDetail {
+  id: string;
+  organizationId: string;
+  userId: string;
+  owner: RoleplaySessionOwner;
+  meetingId: string | null;
+  meetingTitle: string | null;
+  playbookId: string | null;
+  title: string;
+  difficulty: RoleplayDifficulty;
+  scenarioContext: RoleplayScenarioContext;
+  messages: RoleplayMessage[];
+  status: RoleplayStatus;
+  turnCount: number;
+  maxTurns: number;
+  finalScore: number | null;
+  evaluation: RoleplayEvaluation | null;
+  shouldSuggestFinish?: boolean;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RoleplaySessionSummaryItem {
+  id: string;
+  title: string;
+  difficulty: RoleplayDifficulty;
+  status: RoleplayStatus;
+  turnCount: number;
+  maxTurns: number;
+  finalScore: number | null;
+  objectionCategory: string | null;
+  targetObjection: string;
+  meetingId: string | null;
+  owner: RoleplaySessionOwner;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface RoleplaySessionsListResponse {
+  items: RoleplaySessionSummaryItem[];
+  summary: {
+    completedCount: number;
+    avgScore: number | null;
+    inProgressCount: number;
+  };
+}
+
+export interface CreateRoleplaySessionInput {
+  meetingId?: string;
+  objectionIndex?: number;
+  title?: string;
+  playbookId?: string;
+  targetObjection?: string;
+  objectionCategory?: string;
+  prospectPersona?: string;
+  difficulty?: RoleplayDifficulty;
+}
+
+export async function fetchRoleplayScenarios(): Promise<RoleplayScenariosResponse> {
+  const res = await authFetch('/roleplay/scenarios');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os cenários de roleplay.');
+  }
+  return res.json() as Promise<RoleplayScenariosResponse>;
+}
+
+export async function createRoleplaySession(
+  input: CreateRoleplaySessionInput,
+): Promise<RoleplaySessionDetail> {
+  const res = await authFetch('/roleplay/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível iniciar a simulação com os dados informados.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar a simulação de roleplay.');
+  }
+  return res.json() as Promise<RoleplaySessionDetail>;
+}
+
+export async function fetchRoleplaySessions(options?: {
+  userId?: string;
+  status?: RoleplayStatus;
+  limit?: number;
+}): Promise<RoleplaySessionsListResponse> {
+  const params = new URLSearchParams();
+  if (options?.userId) params.set('userId', options.userId);
+  if (options?.status) params.set('status', options.status);
+  if (options?.limit) params.set('limit', String(options.limit));
+  const query = params.toString();
+
+  const res = await authFetch(`/roleplay/sessions${query ? `?${query}` : ''}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o histórico de simulações.');
+  }
+  return res.json() as Promise<RoleplaySessionsListResponse>;
+}
+
+export async function fetchRoleplaySessionById(
+  id: string,
+): Promise<RoleplaySessionDetail> {
+  const res = await authFetch(`/roleplay/sessions/${id}`);
+  if (res.status === 404 || res.status === 403) {
+    throw new Error('Simulação não encontrada ou sem permissão de acesso.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar a simulação.');
+  }
+  return res.json() as Promise<RoleplaySessionDetail>;
+}
+
+export async function sendRoleplayMessage(
+  id: string,
+  content: string,
+): Promise<RoleplaySessionDetail> {
+  const res = await authFetch(`/roleplay/sessions/${id}/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content }),
+  });
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível enviar sua resposta nesta simulação.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível obter resposta do prospect agora.');
+  }
+  return res.json() as Promise<RoleplaySessionDetail>;
+}
+
+export async function finishRoleplaySession(
+  id: string,
+): Promise<RoleplaySessionDetail> {
+  const res = await authFetch(`/roleplay/sessions/${id}/finish`, {
+    method: 'POST',
+  });
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível avaliar esta simulação.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível concluir a avaliação da simulação.');
+  }
+  return res.json() as Promise<RoleplaySessionDetail>;
+}
+
+export async function deleteRoleplaySession(id: string): Promise<void> {
+  const res = await authFetch(`/roleplay/sessions/${id}`, {
+    method: 'DELETE',
+  });
+  if (res.status === 404 || res.status === 403) {
+    throw new Error('Simulação não encontrada ou sem permissão.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível excluir a simulação.');
+  }
+}

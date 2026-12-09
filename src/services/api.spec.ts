@@ -3,9 +3,11 @@ import {
   __resetRefreshLockForTests,
   createOrganizationInvite,
   createPlaybook,
+  createRoleplaySession,
   createWebhook,
   deleteMeeting,
   deletePlaybook,
+  deleteRoleplaySession,
   deleteWebhook,
   disconnectCalendar,
   dispatchMeetingBot,
@@ -17,8 +19,11 @@ import {
   fetchOrganization,
   fetchOrganizationMembers,
   fetchPlaybooks,
+  fetchRoleplayScenarios,
+  fetchRoleplaySessions,
   fetchWebhookDeliveries,
   fetchWebhooks,
+  finishRoleplaySession,
   generateFollowUpEmail,
   importMeetingFromUrl,
   loginUser,
@@ -30,6 +35,7 @@ import {
   requestUploadUrl,
   retryWebhookDelivery,
   revokeOrganizationInvite,
+  sendRoleplayMessage,
   syncCalendar,
   testWebhook,
   updateCalendarPreferences,
@@ -870,5 +876,118 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     expect(detail.coachingRewrites?.[0].timestampSeconds).toBe(90);
     expect(detail.handoffAudit?.promises[0].category).toBe('PRAZO');
     expect(detail.whatsappKit?.managerDigest).toContain('85%');
+  });
+
+  it('roleplay API: busca cenários, cria sessão, troca mensagens, finaliza avaliação e lista histórico', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        recommended: [
+          {
+            id: 'obj-m1-0',
+            sourceType: 'OBJECTION',
+            meetingId: 'm-1',
+            meetingTitle: 'Call Acme',
+            meetingDate: '2026-12-08T10:00:00Z',
+            objectionIndex: 0,
+            category: 'Preço / Orçamento',
+            severity: 'HIGH',
+            targetObjection: 'Está acima do orçamento.',
+            playbookId: 'pb-1',
+            playbookName: 'SPIN',
+          },
+        ],
+        playbooks: [{ id: 'pb-1', name: 'SPIN', methodology: 'SPIN' }],
+      }),
+    );
+    const scenarios = await fetchRoleplayScenarios();
+    expect(scenarios.recommended).toHaveLength(1);
+
+    const mockSession = {
+      id: 'rp-1',
+      organizationId: 'org-1',
+      userId: 'u-1',
+      owner: { id: 'u-1', name: 'Ana', email: 'ana@acme.com' },
+      meetingId: 'm-1',
+      meetingTitle: 'Call Acme',
+      playbookId: 'pb-1',
+      title: 'Treino: Preço / Orçamento',
+      difficulty: 'REALISTIC' as const,
+      scenarioContext: {
+        prospectPersona: 'CFO',
+        companyContext: 'B2B',
+        targetObjection: 'Está acima do orçamento.',
+      },
+      messages: [
+        {
+          id: 'msg-1',
+          role: 'PROSPECT' as const,
+          content: 'Está acima do orçamento.',
+          createdAt: '2026-12-09T10:00:00Z',
+        },
+      ],
+      status: 'IN_PROGRESS' as const,
+      turnCount: 0,
+      maxTurns: 8,
+      finalScore: null,
+      evaluation: null,
+      completedAt: null,
+      createdAt: '2026-12-09T10:00:00Z',
+      updatedAt: '2026-12-09T10:00:00Z',
+    };
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(mockSession, 201));
+    const created = await createRoleplaySession({
+      meetingId: 'm-1',
+      objectionIndex: 0,
+      difficulty: 'REALISTIC',
+    });
+    expect(created.id).toBe('rp-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...mockSession,
+        turnCount: 1,
+        shouldSuggestFinish: false,
+      }),
+    );
+    const afterMsg = await sendRoleplayMessage(
+      'rp-1',
+      'Nosso ROI se paga em 60 dias.',
+    );
+    expect(afterMsg.turnCount).toBe(1);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...mockSession,
+        status: 'COMPLETED',
+        finalScore: 86,
+        evaluation: {
+          overallScore: 86,
+          objectionHandled: true,
+          summary: 'Boa condução.',
+          strengths: ['Ancoragem de valor'],
+          improvements: ['Definir data'],
+          playbookResults: [],
+          idealResponseExample: 'Script ideal',
+        },
+      }),
+    );
+    const finished = await finishRoleplaySession('rp-1');
+    expect(finished.status).toBe('COMPLETED');
+    expect(finished.finalScore).toBe(86);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        items: [],
+        summary: { completedCount: 1, avgScore: 86, inProgressCount: 0 },
+      }),
+    );
+    const list = await fetchRoleplaySessions({ status: 'COMPLETED' });
+    expect(list.summary.avgScore).toBe(86);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(deleteRoleplaySession('rp-1')).resolves.toBeUndefined();
   });
 });
