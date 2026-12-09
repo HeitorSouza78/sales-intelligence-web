@@ -1,10 +1,15 @@
 import type {
   AnalyzedActionItem,
+  CoachingRewriteItem,
+  DealHealth,
+  HandoffAudit,
   MeetingAnalysisType,
   MeetingStatus,
   ObjectionItem,
   ScorecardCriterionResult,
+  TalkMetrics,
   TranscriptSegment,
+  WhatsappKit,
 } from '../hooks/useMeetingSocket';
 import {
   clearAuthTokens,
@@ -335,6 +340,11 @@ export interface MeetingDetailResponse {
   followUpEmail?: FollowUpEmailStored | null;
   transcriptSegments?: TranscriptSegment[] | null;
   objections?: ObjectionItem[] | null;
+  talkMetrics?: TalkMetrics | null;
+  dealHealth?: DealHealth | null;
+  coachingRewrites?: CoachingRewriteItem[] | null;
+  handoffAudit?: HandoffAudit | null;
+  whatsappKit?: WhatsappKit | null;
   createdAt: string;
   updatedAt: string;
   complianceScore: {

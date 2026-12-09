@@ -794,4 +794,81 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     expect(retried.status).toBe('PENDING');
     expect(retried.attemptCount).toBe(0);
   });
+
+  it('fetchMeetingById retorna os 5 blocos tipados do Motor Comercial V2', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'm-v2',
+        title: 'Fechamento Enterprise V2',
+        scheduledAt: '2026-12-08T15:00:00Z',
+        videoUrl: 'https://s3.example/video.mp4',
+        audioUrl: 's3://bucket/meetings/u-1/m-v2/audio.mp3',
+        status: 'COMPLETED',
+        userId: 'u-1',
+        createdAt: '2026-12-08T15:00:00Z',
+        updatedAt: '2026-12-08T15:10:00Z',
+        complianceScore: {
+          id: 'cs-1',
+          score: 89,
+          notes: 'Resumo: Call avançada',
+          createdAt: '2026-12-08T15:10:00Z',
+          updatedAt: '2026-12-08T15:10:00Z',
+        },
+        actionItems: [],
+        talkMetrics: {
+          sellerTalkPercent: 62,
+          prospectTalkPercent: 38,
+          longestMonologueSeconds: 75,
+          sellerQuestionsCount: 8,
+          speakerMapping: { 'Speaker 0': 'Vendedor', 'Speaker 1': 'Cliente' },
+        },
+        dealHealth: {
+          status: 'HOT',
+          winProbability: 85,
+          positiveSignals: ['Solicitou contrato'],
+          redFlags: [],
+          mutualActionPlan: [
+            { step: 'Assinar contrato', owner: 'PROSPECT', dueDateText: 'sexta' },
+          ],
+        },
+        coachingRewrites: [
+          {
+            topic: 'Ancoragem de Valor',
+            timestampSeconds: 90,
+            whatYouSaid: 'Nosso preço é R$ 2 mil.',
+            whatToSayNext: 'O retorno projetado paga a licença em 45 dias.',
+            rationale: 'Foca no ROI.',
+          },
+        ],
+        handoffAudit: {
+          promises: [
+            {
+              category: 'PRAZO',
+              promise: 'Onboarding em 7 dias',
+              timestampSeconds: 120,
+              riskLevel: 'HIGH',
+              alertNote: 'Confirmar disponibilidade do CS.',
+            },
+          ],
+          handoffSummary: 'Onboarding expresso solicitado.',
+        },
+        whatsappKit: {
+          immediateFollowUp: 'Oi Carlos! Obrigado pela reunião.',
+          followUp48h: 'Oi Carlos, tudo certo com o contrato?',
+          audioScript30s: 'Fala Carlos, passando rápido...',
+          managerDigest: 'Deal quente 85%, aguardando assinatura.',
+        },
+      }),
+    );
+
+    const detail = await fetchMeetingById('m-v2');
+    expect(detail.dealHealth?.status).toBe('HOT');
+    expect(detail.dealHealth?.winProbability).toBe(85);
+    expect(detail.talkMetrics?.sellerTalkPercent).toBe(62);
+    expect(detail.coachingRewrites?.[0].timestampSeconds).toBe(90);
+    expect(detail.handoffAudit?.promises[0].category).toBe('PRAZO');
+    expect(detail.whatsappKit?.managerDigest).toContain('85%');
+  });
 });

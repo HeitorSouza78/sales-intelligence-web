@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  BarChart3,
   Calendar,
   Check,
   CheckCircle2,
@@ -12,15 +13,20 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  Flame,
   Lightbulb,
   Mail,
+  MessageCircle,
   MessageSquareText,
+  Mic,
   Play,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Tag,
+  TrendingUp,
   Video,
   Wifi,
   WifiOff,
@@ -29,14 +35,22 @@ import {
 } from 'lucide-react';
 import {
   type AnalyzedActionItem,
+  type CoachingRewriteItem,
+  type DealHealth,
+  type DealHealthStatus,
+  type HandoffAudit,
+  type HandoffPromiseCategory,
   type MeetingAnalysisType,
   type MeetingAnalyzedEvent,
   type MeetingStatus,
   type ObjectionItem,
   type ObjectionSeverity,
+  type RiskLevel,
   type ScorecardCriterionResult,
+  type TalkMetrics,
   type TranscriptSegment,
   useMeetingSocket,
+  type WhatsappKit,
 } from '../hooks/useMeetingSocket';
 import {
   extractTypeFromNotes,
@@ -118,6 +132,62 @@ const OBJECTION_SEVERITY_META: Record<
   },
 };
 
+const DEAL_HEALTH_META: Record<
+  DealHealthStatus,
+  { label: string; badgeClass: string; barClass: string }
+> = {
+  HOT: {
+    label: 'Quente',
+    badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+    barClass: 'bg-emerald-500',
+  },
+  WARM: {
+    label: 'Morno',
+    badgeClass: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+    barClass: 'bg-amber-500',
+  },
+  AT_RISK: {
+    label: 'Em Risco',
+    badgeClass: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+    barClass: 'bg-rose-500',
+  },
+};
+
+const PROMISE_CATEGORY_LABELS: Record<HandoffPromiseCategory, string> = {
+  PRAZO: 'Prazo',
+  DESCONTO_PRECO: 'Desconto / Preço',
+  ESCOPO_ENTREGAVEL: 'Escopo / Entregável',
+  INTEGRACAO_TECNICA: 'Integração Técnica',
+  OUTRO: 'Outro',
+};
+
+const RISK_LEVEL_META: Record<
+  RiskLevel,
+  { label: string; badgeClass: string }
+> = {
+  LOW: {
+    label: 'Baixo',
+    badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  },
+  MEDIUM: {
+    label: 'Atenção',
+    badgeClass: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  },
+  HIGH: {
+    label: 'Alto Risco',
+    badgeClass: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+  },
+};
+
+type WhatsappTabKey = keyof WhatsappKit;
+
+const WHATSAPP_TABS: Array<{ key: WhatsappTabKey; label: string }> = [
+  { key: 'immediateFollowUp', label: 'Pós-Call Imediato' },
+  { key: 'followUp48h', label: 'Follow-up 48h' },
+  { key: 'audioScript30s', label: 'Roteiro de Áudio (30s)' },
+  { key: 'managerDigest', label: 'Resumo pro Gestor' },
+];
+
 function formatMmSs(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(total / 60);
@@ -175,6 +245,19 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
     TranscriptSegment[] | null
   >(null);
   const [objections, setObjections] = useState<ObjectionItem[] | null>(null);
+  const [talkMetrics, setTalkMetrics] = useState<TalkMetrics | null>(null);
+  const [dealHealth, setDealHealth] = useState<DealHealth | null>(null);
+  const [coachingRewrites, setCoachingRewrites] = useState<
+    CoachingRewriteItem[] | null
+  >(null);
+  const [handoffAudit, setHandoffAudit] = useState<HandoffAudit | null>(null);
+  const [whatsappKit, setWhatsappKit] = useState<WhatsappKit | null>(null);
+  const [whatsappTab, setWhatsappTab] =
+    useState<WhatsappTabKey>('immediateFollowUp');
+  const [whatsappDrafts, setWhatsappDrafts] = useState<
+    Partial<Record<WhatsappTabKey, string>>
+  >({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [cachedFollowUp, setCachedFollowUp] =
     useState<FollowUpEmailStored | null>(null);
@@ -240,6 +323,11 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         setScorecardResults(data.scorecardResults ?? null);
         setTranscriptSegments(data.transcriptSegments ?? null);
         setObjections(data.objections ?? null);
+        setTalkMetrics(data.talkMetrics ?? null);
+        setDealHealth(data.dealHealth ?? null);
+        setCoachingRewrites(data.coachingRewrites ?? null);
+        setHandoffAudit(data.handoffAudit ?? null);
+        setWhatsappKit(data.whatsappKit ?? null);
         setCachedFollowUp(data.followUpEmail ?? null);
       })
       .catch((err: Error) => {
@@ -270,6 +358,21 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       }
       if (data.transcriptSegments) {
         setTranscriptSegments(data.transcriptSegments);
+      }
+      if (data.talkMetrics) {
+        setTalkMetrics(data.talkMetrics);
+      }
+      if (data.dealHealth) {
+        setDealHealth(data.dealHealth);
+      }
+      if (data.coachingRewrites) {
+        setCoachingRewrites(data.coachingRewrites);
+      }
+      if (data.handoffAudit) {
+        setHandoffAudit(data.handoffAudit);
+      }
+      if (data.whatsappKit) {
+        setWhatsappKit(data.whatsappKit);
       }
       setLiveAnnouncement(
         `Análise da reunião concluída em tempo real. Pontuação de conformidade: ${data.complianceScore} de 100, com ${data.actionItems.length} item(ns) de ação identificados.`,
@@ -351,6 +454,60 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
     } catch {
       setEmailError('Não foi possível copiar para a área de transferência.');
     }
+  };
+
+  const handleCopyText = async (key: string, text: string) => {
+    let copied: boolean;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      try {
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(helper);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setCopiedKey(key);
+      setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current));
+      }, 2200);
+    }
+  };
+
+  const activeWhatsappText =
+    whatsappDrafts[whatsappTab] ?? whatsappKit?.[whatsappTab] ?? '';
+
+  const buildHandoffTermText = (): string => {
+    if (!handoffAudit) return '';
+    const lines = [
+      `TERMO DE HANDOFF — ${title}`,
+      '',
+      `Resumo para Onboarding/CS:`,
+      handoffAudit.handoffSummary,
+    ];
+    if (handoffAudit.promises.length > 0) {
+      lines.push('', 'Promessas e Compromissos Auditados:');
+      for (const p of handoffAudit.promises) {
+        const ts =
+          typeof p.timestampSeconds === 'number'
+            ? ` [${formatMmSs(p.timestampSeconds)}]`
+            : '';
+        lines.push(
+          `- [${PROMISE_CATEGORY_LABELS[p.category]} | Risco: ${RISK_LEVEL_META[p.riskLevel].label}]${ts} ${p.promise}${p.alertNote ? ` (Obs.: ${p.alertNote})` : ''}`,
+        );
+      }
+    }
+    return lines.join('\n');
   };
 
   const mailtoHref = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
@@ -633,6 +790,257 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
               </aside>
             </div>
 
+            {/* Motor Comercial V2: Saúde do Deal + Dinâmica da Call */}
+            {(dealHealth || talkMetrics) && (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                {dealHealth && (
+                  <section
+                    aria-label="Saúde do Deal"
+                    className={`rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs ${talkMetrics ? 'lg:col-span-2' : 'lg:col-span-3'}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Flame
+                          className="h-5 w-5 text-indigo-600"
+                          aria-hidden="true"
+                        />
+                        <h2 className="text-base font-semibold text-slate-900">
+                          Saúde do Deal (Deal Risk)
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${DEAL_HEALTH_META[dealHealth.status].badgeClass}`}
+                        >
+                          {DEAL_HEALTH_META[dealHealth.status].label}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white">
+                          <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          {Math.round(dealHealth.winProbability)}% win prob.
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${DEAL_HEALTH_META[dealHealth.status].barClass}`}
+                        style={{
+                          width: `${Math.min(100, Math.max(0, dealHealth.winProbability))}%`,
+                        }}
+                      />
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                          Sinais de Compra ({dealHealth.positiveSignals.length})
+                        </h3>
+                        {dealHealth.positiveSignals.length === 0 ? (
+                          <p className="mt-2 text-xs text-slate-500">
+                            Nenhum sinal positivo explícito registrado.
+                          </p>
+                        ) : (
+                          <ul className="mt-2 space-y-1.5">
+                            {dealHealth.positiveSignals.map((sig, idx) => (
+                              <li
+                                key={`pos-${idx}`}
+                                className="flex items-start gap-2 text-xs leading-relaxed text-slate-800"
+                              >
+                                <CheckCircle2
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                                  aria-hidden="true"
+                                />
+                                <span>{sig}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-rose-100 bg-rose-50/40 p-4">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-rose-800">
+                          Red Flags &amp; Riscos ({dealHealth.redFlags.length})
+                        </h3>
+                        {dealHealth.redFlags.length === 0 ? (
+                          <p className="mt-2 text-xs text-slate-500">
+                            Nenhuma red flag crítica detectada nesta call.
+                          </p>
+                        ) : (
+                          <ul className="mt-2 space-y-1.5">
+                            {dealHealth.redFlags.map((flag, idx) => (
+                              <li
+                                key={`red-${idx}`}
+                                className="flex items-start gap-2 text-xs leading-relaxed text-slate-800"
+                              >
+                                <AlertTriangle
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
+                                  aria-hidden="true"
+                                />
+                                <span>{flag}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+
+                    {dealHealth.mutualActionPlan.length > 0 && (
+                      <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                          Plano de Ação Mútuo (Mutual Action Plan)
+                        </h3>
+                        <ul className="mt-2.5 divide-y divide-slate-200/60">
+                          {dealHealth.mutualActionPlan.map((step, idx) => (
+                            <li
+                              key={`map-${idx}`}
+                              className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
+                                    step.owner === 'SELLER'
+                                      ? 'bg-indigo-50 text-indigo-700 ring-indigo-600/20'
+                                      : 'bg-slate-900 text-white ring-slate-900/10'
+                                  }`}
+                                >
+                                  {step.owner === 'SELLER'
+                                    ? 'Vendedor'
+                                    : 'Cliente'}
+                                </span>
+                                <span className="text-xs font-medium text-slate-800">
+                                  {step.step}
+                                </span>
+                              </div>
+                              {step.dueDateText && (
+                                <span className="font-mono text-[11px] text-slate-500">
+                                  Prazo: {step.dueDateText}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {talkMetrics && (
+                  <section
+                    aria-label="Dinâmica da Call"
+                    className={`flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs ${dealHealth ? '' : 'lg:col-span-3'}`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <BarChart3
+                            className="h-5 w-5 text-indigo-600"
+                            aria-hidden="true"
+                          />
+                          <h2 className="text-base font-semibold text-slate-900">
+                            Dinâmica da Call
+                          </h2>
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold text-slate-500">
+                          Talk-to-Listen
+                        </span>
+                      </div>
+
+                      <div className="mt-5">
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span className="text-indigo-700">
+                            Vendedor{' '}
+                            <span className="font-mono tabular-nums">
+                              {Math.round(talkMetrics.sellerTalkPercent)}%
+                            </span>
+                          </span>
+                          <span className="text-emerald-700">
+                            Cliente{' '}
+                            <span className="font-mono tabular-nums">
+                              {Math.round(talkMetrics.prospectTalkPercent)}%
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full bg-indigo-600 transition-all duration-500"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, talkMetrics.sellerTalkPercent))}%`,
+                            }}
+                          />
+                          <div
+                            className="h-full bg-emerald-500 transition-all duration-500"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, talkMetrics.prospectTalkPercent))}%`,
+                            }}
+                          />
+                        </div>
+
+                        {talkMetrics.sellerTalkPercent > 60 && (
+                          <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+                            <AlertTriangle
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              Vendedor falou acima de 60% do tempo. Tente abrir
+                              mais espaço para o cliente falar das dores.
+                            </span>
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-5 grid grid-cols-2 gap-3">
+                        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                            Maior Monólogo
+                          </div>
+                          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-950">
+                            {formatMmSs(talkMetrics.longestMonologueSeconds)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            <MessageSquareText
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            Perguntas Feitas
+                          </div>
+                          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-950">
+                            {talkMetrics.sellerQuestionsCount}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {talkMetrics.speakerMapping &&
+                      Object.keys(talkMetrics.speakerMapping).length > 0 && (
+                        <div className="mt-5 border-t border-slate-100 pt-3">
+                          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            Diarização Identificada
+                          </span>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {Object.entries(talkMetrics.speakerMapping).map(
+                              ([spk, roleLabel]) => (
+                                <span
+                                  key={spk}
+                                  className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700"
+                                >
+                                  {spk}: {roleLabel}
+                                </span>
+                              ),
+                            )}
+                          </div>
+                        </div>
+                      )}
+                  </section>
+                )}
+              </div>
+            )}
+
             {/* Transcrição Sincronizada */}
             <section
               aria-label="Transcrição sincronizada"
@@ -794,6 +1202,306 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                       </div>
                     );
                   })}
+                </div>
+              </section>
+            )}
+
+            {/* Auditoria de Promessas & Handoff (Anti-Churn) */}
+            {handoffAudit && (
+              <section
+                aria-label="Auditoria de Promessas e Handoff"
+                className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+              >
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert
+                      className="h-5 w-5 text-indigo-600"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Auditoria de Promessas &amp; Handoff (Anti-Churn)
+                    </h2>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-600">
+                      {handoffAudit.promises.length} promessa(s)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyText('handoff-term', buildHandoffTermText())
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    {copiedKey === 'handoff-term' ? (
+                      <>
+                        <Check
+                          className="h-3.5 w-3.5 text-emerald-400"
+                          aria-hidden="true"
+                        />
+                        Termo copiado!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copiar Termo de Handoff
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Resumo para Onboarding / CS
+                  </span>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
+                    {handoffAudit.handoffSummary}
+                  </p>
+                </div>
+
+                {handoffAudit.promises.length > 0 && (
+                  <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {handoffAudit.promises.map((item, idx) => {
+                      const riskMeta = RISK_LEVEL_META[item.riskLevel];
+                      return (
+                        <div
+                          key={`promise-${idx}`}
+                          className="rounded-xl border border-slate-200/80 bg-white p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+                                {PROMISE_CATEGORY_LABELS[item.category]}
+                              </span>
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${riskMeta.badgeClass}`}
+                              >
+                                {riskMeta.label}
+                              </span>
+                            </div>
+                            {typeof item.timestampSeconds === 'number' && (
+                              <TimestampPill
+                                seconds={item.timestampSeconds}
+                                onSeek={seekTo}
+                              />
+                            )}
+                          </div>
+                          <p className="mt-2.5 text-sm font-medium text-slate-900">
+                            {item.promise}
+                          </p>
+                          {item.alertNote && (
+                            <p className="mt-2 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-900">
+                              <strong className="font-semibold">
+                                Alerta CS:{' '}
+                              </strong>
+                              {item.alertNote}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Coaching: O Que Dizer na Próxima (Rewrite) */}
+            {coachingRewrites && coachingRewrites.length > 0 && (
+              <section
+                aria-label="Coaching O Que Dizer na Próxima"
+                className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles
+                      className="h-5 w-5 text-indigo-600"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Coaching: O Que Dizer na Próxima (Rewrite)
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+                    {coachingRewrites.length} momento(s)
+                  </span>
+                </div>
+
+                <div className="space-y-4">
+                  {coachingRewrites.map((rw, idx) => {
+                    const copyId = `rewrite-${idx}`;
+                    return (
+                      <div
+                        key={copyId}
+                        className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-semibold text-slate-950">
+                              {rw.topic}
+                            </h3>
+                            {typeof rw.timestampSeconds === 'number' && (
+                              <TimestampPill
+                                seconds={rw.timestampSeconds}
+                                onSeek={seekTo}
+                              />
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText(copyId, rw.whatToSayNext)
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                          >
+                            {copiedKey === copyId ? (
+                              <>
+                                <Check
+                                  className="h-3.5 w-3.5 text-emerald-600"
+                                  aria-hidden="true"
+                                />
+                                Script copiado!
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                Copiar script
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                          <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                              O que você disse
+                            </span>
+                            <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                              &ldquo;{rw.whatYouSaid}&rdquo;
+                            </p>
+                          </div>
+
+                          <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                              Como responder na próxima
+                            </span>
+                            <p className="mt-1 text-xs font-medium leading-relaxed text-emerald-950">
+                              &ldquo;{rw.whatToSayNext}&rdquo;
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="mt-2.5 flex items-start gap-1.5 text-xs leading-relaxed text-indigo-900">
+                          <Lightbulb
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600"
+                            aria-hidden="true"
+                          />
+                          <span>{rw.rationale}</span>
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Kit de Fechamento WhatsApp */}
+            {whatsappKit && (
+              <section
+                aria-label="Kit de Fechamento WhatsApp"
+                className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+              >
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MessageCircle
+                      className="h-5 w-5 text-emerald-600"
+                      aria-hidden="true"
+                    />
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Kit de Fechamento WhatsApp
+                    </h2>
+                  </div>
+                  <span className="text-xs text-slate-500">
+                    Pronto para editar, copiar ou disparar no WhatsApp
+                  </span>
+                </div>
+
+                <div
+                  role="tablist"
+                  aria-label="Mensagens do Kit WhatsApp"
+                  className="flex flex-wrap gap-2"
+                >
+                  {WHATSAPP_TABS.map((tab) => {
+                    const active = whatsappTab === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setWhatsappTab(tab.key)}
+                        className={`cursor-pointer rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-slate-950 text-white shadow-xs'
+                            : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4">
+                  <textarea
+                    rows={5}
+                    aria-label="Texto editável da mensagem de WhatsApp"
+                    value={activeWhatsappText}
+                    onChange={(e) =>
+                      setWhatsappDrafts((prev) => ({
+                        ...prev,
+                        [whatsappTab]: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-900 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={!activeWhatsappText.trim()}
+                    onClick={() =>
+                      void handleCopyText(
+                        `wa-${whatsappTab}`,
+                        activeWhatsappText,
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {copiedKey === `wa-${whatsappTab}` ? (
+                      <>
+                        <Check
+                          className="h-3.5 w-3.5 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                        Copiado!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copiar texto
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(activeWhatsappText)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    Abrir no WhatsApp
+                  </a>
                 </div>
               </section>
             )}

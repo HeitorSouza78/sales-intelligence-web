@@ -55,6 +55,68 @@ export interface ScorecardCriterionResult {
   timestampSeconds?: number;
 }
 
+export interface TalkMetrics {
+  sellerTalkPercent: number;
+  prospectTalkPercent: number;
+  longestMonologueSeconds: number;
+  sellerQuestionsCount: number;
+  speakerMapping?: Record<string, string>;
+}
+
+export type DealHealthStatus = 'HOT' | 'WARM' | 'AT_RISK';
+export type MutualPlanOwner = 'SELLER' | 'PROSPECT';
+
+export interface MutualActionStep {
+  step: string;
+  owner: MutualPlanOwner;
+  dueDateText?: string;
+}
+
+export interface DealHealth {
+  status: DealHealthStatus;
+  winProbability: number;
+  positiveSignals: string[];
+  redFlags: string[];
+  mutualActionPlan: MutualActionStep[];
+}
+
+export interface CoachingRewriteItem {
+  topic: string;
+  timestampSeconds?: number;
+  whatYouSaid: string;
+  whatToSayNext: string;
+  rationale: string;
+}
+
+export type HandoffPromiseCategory =
+  | 'PRAZO'
+  | 'DESCONTO_PRECO'
+  | 'ESCOPO_ENTREGAVEL'
+  | 'INTEGRACAO_TECNICA'
+  | 'OUTRO';
+
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface HandoffPromiseItem {
+  category: HandoffPromiseCategory;
+  promise: string;
+  timestampSeconds?: number;
+  riskLevel: RiskLevel;
+  alertNote?: string;
+}
+
+export interface HandoffAudit {
+  promises: HandoffPromiseItem[];
+  handoffSummary: string;
+}
+
+export interface WhatsappKit {
+  immediateFollowUp: string;
+  followUp48h: string;
+  audioScript30s: string;
+  managerDigest: string;
+}
+
 export interface MeetingAnalyzedEvent {
   meetingId: string;
   status: MeetingStatus;
@@ -66,6 +128,11 @@ export interface MeetingAnalyzedEvent {
   scorecardResults?: ScorecardCriterionResult[];
   objections?: ObjectionItem[];
   transcriptSegments?: TranscriptSegment[];
+  talkMetrics?: TalkMetrics;
+  dealHealth?: DealHealth;
+  coachingRewrites?: CoachingRewriteItem[];
+  handoffAudit?: HandoffAudit;
+  whatsappKit?: WhatsappKit;
 }
 
 interface UseMeetingSocketOptions {
