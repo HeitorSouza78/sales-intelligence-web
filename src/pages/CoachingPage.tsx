@@ -16,12 +16,14 @@ import {
   TrendingUp,
   Video,
 } from 'lucide-react';
+import { PlanLimitBanner } from '../components/PlanLimitBanner';
 import {
   type CoachingDaysWindow,
   type CoachingOverviewResponse,
   fetchCoachingOverview,
   fetchPlaybooks,
   type PlaybookItem,
+  PlanLimitError,
   type WeeklyEvolutionPoint,
 } from '../services/api';
 
@@ -203,6 +205,9 @@ export function CoachingPage() {
   );
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [planLimitError, setPlanLimitError] = useState<PlanLimitError | null>(
+    null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -228,10 +233,18 @@ export function CoachingPage() {
         if (active) {
           setOverview(data);
           setLoadError(null);
+          setPlanLimitError(null);
         }
       })
       .catch((err: Error) => {
-        if (active) setLoadError(err.message);
+        if (!active) return;
+        if (err instanceof PlanLimitError) {
+          setPlanLimitError(err);
+          setLoadError(null);
+        } else {
+          setLoadError(err.message);
+          setPlanLimitError(null);
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -314,6 +327,8 @@ export function CoachingPage() {
           </div>
         </div>
       </header>
+
+      {planLimitError && <PlanLimitBanner error={planLimitError} />}
 
       {loadError && (
         <div

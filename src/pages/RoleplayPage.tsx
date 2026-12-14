@@ -21,6 +21,7 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
+import { PlanLimitBanner } from '../components/PlanLimitBanner';
 import { useAuth } from '../hooks/useAuth';
 import {
   createRoleplaySession,
@@ -31,6 +32,7 @@ import {
   fetchRoleplaySessions,
   finishRoleplaySession,
   type OrganizationMemberItem,
+  PlanLimitError,
   type RecommendedRoleplayScenario,
   type RoleplayDifficulty,
   type RoleplayPlaybookOption,
@@ -86,6 +88,9 @@ export function RoleplayPage() {
     useState<RoleplayDifficulty>('REALISTIC');
   const [isLoadingHub, setIsLoadingHub] = useState(true);
   const [hubError, setHubError] = useState<string | null>(null);
+  const [planLimitError, setPlanLimitError] = useState<PlanLimitError | null>(
+    null,
+  );
 
   // Free simulation form
   const [freePlaybookId, setFreePlaybookId] = useState('');
@@ -216,11 +221,16 @@ export function RoleplayPage() {
       setActiveSession(session);
       setArenaError(null);
     } catch (err) {
-      setHubError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível iniciar a simulação.',
-      );
+      if (err instanceof PlanLimitError) {
+        setPlanLimitError(err);
+        setHubError(null);
+      } else {
+        setHubError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível iniciar a simulação.',
+        );
+      }
     } finally {
       setIsStarting(false);
     }
@@ -246,11 +256,16 @@ export function RoleplayPage() {
       setArenaError(null);
       setFreeObjection('');
     } catch (err) {
-      setHubError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível iniciar a simulação livre.',
-      );
+      if (err instanceof PlanLimitError) {
+        setPlanLimitError(err);
+        setHubError(null);
+      } else {
+        setHubError(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível iniciar a simulação livre.',
+        );
+      }
     } finally {
       setIsStarting(false);
     }
@@ -850,6 +865,8 @@ export function RoleplayPage() {
           </p>
         </div>
       </header>
+
+      {planLimitError && <PlanLimitBanner error={planLimitError} />}
 
       {hubError && (
         <div

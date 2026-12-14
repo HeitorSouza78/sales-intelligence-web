@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
+  AlertTriangle,
   BarChart3,
   ChevronRight,
   ClipboardCheck,
+  CreditCard,
+  Crown,
   LogOut,
   Menu,
   Swords,
@@ -13,6 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import {
+  type BillingStatusResponse,
+  fetchBillingStatus,
+} from '../services/api';
 import { BrandLogo } from './BrandLogo';
 
 function getInitials(name: string): string {
@@ -27,6 +34,22 @@ export function AppShell() {
   const { pathname } = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [billingStatus, setBillingStatus] =
+    useState<BillingStatusResponse | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchBillingStatus()
+      .then((data) => {
+        if (active) setBillingStatus(data);
+      })
+      .catch(() => {
+        // Indicador de billing é complementar e não bloqueia a navegação
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   const isManager = user?.role === 'MANAGER';
   const organizationName = user?.organization?.name || 'Workspace Comercial';
@@ -36,7 +59,19 @@ export function AppShell() {
   const isPlaybooksRoute = pathname.startsWith('/playbooks');
   const isCoachingRoute = pathname.startsWith('/coaching');
   const isRoleplayRoute = pathname.startsWith('/roleplay');
+  const isBillingRoute = pathname.startsWith('/billing');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
+
+  const highUsageAlert =
+    billingStatus !== null &&
+    ((billingStatus.limits.uploadMinutesPerCycle > 0 &&
+      billingStatus.usage.uploadMinutes /
+        billingStatus.limits.uploadMinutesPerCycle >=
+        0.85) ||
+      (billingStatus.limits.botMinutesPerCycle > 0 &&
+        billingStatus.usage.botMinutes /
+          billingStatus.limits.botMinutesPerCycle >=
+          0.85));
 
   const navItems = [
     { to: '/', label: 'Reuniões', icon: Video, end: true },
@@ -56,6 +91,12 @@ export function AppShell() {
             end: false,
           },
           { to: '/team', label: 'Equipe', icon: Users, end: false },
+          {
+            to: '/billing',
+            label: 'Plano & Consumo',
+            icon: CreditCard,
+            end: false,
+          },
         ]
       : []),
     {
@@ -236,6 +277,10 @@ export function AppShell() {
             />
             {isIntegrationsRoute ? (
               <span className="font-semibold text-slate-900">Integrações</span>
+            ) : isBillingRoute ? (
+              <span className="font-semibold text-slate-900">
+                Plano &amp; Consumo
+              </span>
             ) : isRoleplayRoute ? (
               <span className="font-semibold text-slate-900">Roleplay IA</span>
             ) : isCoachingRoute ? (
@@ -260,12 +305,42 @@ export function AppShell() {
             )}
           </nav>
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/90 px-3 py-1 text-xs font-medium text-slate-600">
-            <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
-            Tempo real ativo
+          <div className="flex items-center gap-2.5">
+            {billingStatus?.subscriptionStatus === 'PAST_DUE' && (
+              <Link
+                to={isManager ? '/billing' : '/'}
+                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                Pagamento pendente
+              </Link>
+            )}
+            {billingStatus?.plan === 'TRIAL' && (
+              <Link
+                to={isManager ? '/billing' : '/'}
+                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                Trial: {billingStatus.trialDaysRemaining ?? 0}d restante(s)
+                {isManager ? ' · Fazer upgrade' : ''}
+              </Link>
+            )}
+            {highUsageAlert && billingStatus?.plan !== 'TRIAL' && (
+              <Link
+                to={isManager ? '/billing' : '/'}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                Consumo acima de 85%
+              </Link>
+            )}
+            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/90 px-3 py-1 text-xs font-medium text-slate-600">
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              Tempo real ativo
+            </div>
           </div>
         </div>
 

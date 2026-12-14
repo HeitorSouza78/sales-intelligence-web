@@ -34,7 +34,81 @@ async function apiFetch(
 }
 
 export type UserRole = 'SELLER' | 'MANAGER';
-export type UserPlan = 'BASIC' | 'ENTERPRISE';
+export type UserPlan =
+  | 'TRIAL'
+  | 'SOLO'
+  | 'STARTER'
+  | 'GROWTH'
+  | 'SCALE'
+  | 'BASIC'
+  | 'ENTERPRISE';
+
+export type PaidPlanCode = 'SOLO' | 'STARTER' | 'GROWTH' | 'SCALE';
+export type SubscriptionStatus =
+  | 'TRIALING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'CANCELED'
+  | 'EXPIRED';
+
+export type PlanLimitErrorCode =
+  | 'TRIAL_EXPIRED'
+  | 'QUOTA_EXCEEDED'
+  | 'FEATURE_NOT_IN_PLAN'
+  | 'SEAT_LIMIT_REACHED';
+
+export class PlanLimitError extends Error {
+  readonly statusCode = 402;
+  readonly code: PlanLimitErrorCode;
+  readonly currentPlan: string;
+  readonly requiredPlan?: PaidPlanCode;
+  readonly upgradeUrl: string;
+
+  constructor(payload: {
+    code: PlanLimitErrorCode;
+    message: string;
+    currentPlan: string;
+    requiredPlan?: PaidPlanCode;
+    upgradeUrl?: string;
+  }) {
+    super(payload.message);
+    this.name = 'PlanLimitError';
+    this.code = payload.code;
+    this.currentPlan = payload.currentPlan;
+    this.requiredPlan = payload.requiredPlan;
+    this.upgradeUrl = payload.upgradeUrl ?? '/billing';
+  }
+}
+
+async function throwIfPlanLimitError(res: Response): Promise<void> {
+  if (res.status !== 402) return;
+  try {
+    const body = (await res.json()) as {
+      code?: PlanLimitErrorCode;
+      message?: string;
+      currentPlan?: string;
+      requiredPlan?: PaidPlanCode;
+      upgradeUrl?: string;
+    };
+    throw new PlanLimitError({
+      code: body.code ?? 'QUOTA_EXCEEDED',
+      message:
+        body.message ||
+        'Você atingiu o limite do seu plano atual. Faça upgrade para continuar.',
+      currentPlan: body.currentPlan ?? 'TRIAL',
+      requiredPlan: body.requiredPlan,
+      upgradeUrl: body.upgradeUrl ?? '/billing',
+    });
+  } catch (err) {
+    if (err instanceof PlanLimitError) throw err;
+    throw new PlanLimitError({
+      code: 'QUOTA_EXCEEDED',
+      message:
+        'Você atingiu o limite do seu plano atual. Faça upgrade para continuar.',
+      currentPlan: 'TRIAL',
+    });
+  }
+}
 
 export interface PublicOrganization {
   id: string;
@@ -629,6 +703,8 @@ export async function requestUploadUrl(
     }),
   });
 
+  await throwIfPlanLimitError(res);
+
   if (res.status === 413) {
     throw new Error('O arquivo selecionado ultrapassa o limite de 2 GB.');
   }
@@ -701,6 +777,7 @@ async function readFriendlyErrorMessage(
 
 export async function fetchWebhooks(): Promise<WebhookEndpointItem[]> {
   const res = await authFetch('/integrations/webhooks');
+  await throwIfPlanLimitError(res);
   if (!res.ok) {
     throw new Error('Não foi possível carregar suas integrações.');
   }
@@ -715,6 +792,7 @@ export async function createWebhook(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+  await throwIfPlanLimitError(res);
 
   if (res.status === 400) {
     throw new Error(
@@ -803,6 +881,7 @@ export async function fetchWebhookDeliveries(options?: {
   const res = await authFetch(
     `/integrations/webhooks/deliveries${query ? `?${query}` : ''}`,
   );
+  await throwIfPlanLimitError(res);
   if (res.status === 403) {
     throw new Error(
       'Apenas gestores podem visualizar o histórico de entregas de webhooks.',
@@ -892,6 +971,7 @@ export async function createOrganizationInvite(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+  await throwIfPlanLimitError(res);
   if (res.status === 409) {
     throw new Error('Este e-mail já pertence a um membro da organização.');
   }
@@ -1163,6 +1243,7 @@ export async function fetchCoachingOverview(options?: {
   const res = await authFetch(
     `/coaching/overview${query ? `?${query}` : ''}`,
   );
+  await throwIfPlanLimitError(res);
   if (res.status === 403) {
     throw new Error('Apenas gestores podem acessar o painel de Coaching.');
   }
@@ -1243,6 +1324,7 @@ export async function dispatchMeetingBot(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+  await throwIfPlanLimitError(res);
   if (res.status === 400 || res.status === 404 || res.status === 503) {
     throw new Error(
       await readFriendlyErrorMessage(
@@ -1272,6 +1354,7 @@ export async function importMeetingFromUrl(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+  await throwIfPlanLimitError(res);
   if (res.status === 400 || res.status === 404) {
     throw new Error(
       await readFriendlyErrorMessage(
@@ -1352,6 +1435,7 @@ export async function syncCalendar(): Promise<CalendarSyncResponse> {
   const res = await authFetch('/capture/calendar/sync', {
     method: 'POST',
   });
+  await throwIfPlanLimitError(res);
   if (res.status === 404 || res.status === 400) {
     throw new Error(
       await readFriendlyErrorMessage(
@@ -1517,6 +1601,7 @@ export async function createRoleplaySession(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
+  await throwIfPlanLimitError(res);
   if (res.status === 400 || res.status === 403 || res.status === 404) {
     throw new Error(
       await readFriendlyErrorMessage(
@@ -1615,4 +1700,109 @@ export async function deleteRoleplaySession(id: string): Promise<void> {
   if (!res.ok) {
     throw new Error('Não foi possível excluir a simulação.');
   }
+}
+
+// ─── Billing & Quotas (Fase 13) ────────────────────────────────────────────
+
+export interface BillingPlanFeatures {
+  bot: boolean;
+  calendar: boolean;
+  team: boolean;
+  customPlaybooks: boolean;
+  coaching: boolean;
+  webhooks: boolean;
+  enterpriseModel: boolean;
+}
+
+export interface BillingPlanCatalogItem {
+  code: PaidPlanCode | 'TRIAL';
+  name: string;
+  priceMonthlyBrl: number;
+  popular?: boolean;
+  maxUsers: number;
+  maxMeetingsTotal?: number;
+  maxMeetingMinutes?: number;
+  uploadMinutesPerCycle: number;
+  botMinutesPerCycle: number;
+  roleplaySessionsPerCycle: number;
+  features: BillingPlanFeatures;
+  highlights: string[];
+}
+
+export interface BillingStatusResponse {
+  plan: UserPlan;
+  planName: string;
+  subscriptionStatus: SubscriptionStatus;
+  trialEndsAt: string | null;
+  trialDaysRemaining: number | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  hasStripeCustomer: boolean;
+  stripeConfigured: boolean;
+  usage: {
+    uploadMinutes: number;
+    botMinutes: number;
+    meetingsCount: number;
+    roleplaySessions: number;
+    seats: number;
+  };
+  limits: {
+    maxUsers: number;
+    maxMeetingsTotal: number | null;
+    maxMeetingMinutes: number | null;
+    uploadMinutesPerCycle: number;
+    botMinutesPerCycle: number;
+    roleplaySessionsPerCycle: number;
+  };
+  features: BillingPlanFeatures;
+  catalog: BillingPlanCatalogItem[];
+}
+
+export async function fetchBillingStatus(): Promise<BillingStatusResponse> {
+  const res = await authFetch('/billing/status');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o status do plano e consumo.');
+  }
+  return res.json() as Promise<BillingStatusResponse>;
+}
+
+export async function createCheckoutSession(
+  plan: PaidPlanCode,
+): Promise<{ url: string }> {
+  const res = await authFetch('/billing/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ plan }),
+  });
+  if (res.status === 503 || res.status === 400 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'O checkout Stripe ainda não está disponível neste ambiente.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar o checkout do plano selecionado.');
+  }
+  return res.json() as Promise<{ url: string }>;
+}
+
+export async function createBillingPortalSession(): Promise<{ url: string }> {
+  const res = await authFetch('/billing/portal', {
+    method: 'POST',
+  });
+  if (res.status === 503 || res.status === 400 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível abrir o portal de assinatura no momento.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível abrir o portal de faturamento.');
+  }
+  return res.json() as Promise<{ url: string }>;
 }

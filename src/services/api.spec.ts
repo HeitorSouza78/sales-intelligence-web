@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
+  createBillingPortalSession,
+  createCheckoutSession,
   createOrganizationInvite,
   createPlaybook,
   createRoleplaySession,
@@ -11,6 +13,7 @@ import {
   deleteWebhook,
   disconnectCalendar,
   dispatchMeetingBot,
+  fetchBillingStatus,
   fetchCalendarAuthUrl,
   fetchCalendarStatus,
   fetchCoachingOverview,
@@ -28,6 +31,7 @@ import {
   importMeetingFromUrl,
   loginUser,
   logoutUser,
+  PlanLimitError,
   previewOrganizationInvite,
   registerUser,
   removeOrganizationMember,
@@ -989,5 +993,88 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(deleteRoleplaySession('rp-1')).resolves.toBeUndefined();
+  });
+
+  it('billing API e PlanLimitError (402): carrega status, cria checkout/portal e parseia erro 402 tipado', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        plan: 'TRIAL',
+        planName: 'Trial Gratuito (7 dias)',
+        subscriptionStatus: 'TRIALING',
+        trialEndsAt: '2026-12-16T10:00:00Z',
+        trialDaysRemaining: 7,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        hasStripeCustomer: false,
+        stripeConfigured: false,
+        usage: {
+          uploadMinutes: 30,
+          botMinutes: 0,
+          meetingsCount: 1,
+          roleplaySessions: 1,
+          seats: 1,
+        },
+        limits: {
+          maxUsers: 1,
+          maxMeetingsTotal: 2,
+          maxMeetingMinutes: 45,
+          uploadMinutesPerCycle: 90,
+          botMinutesPerCycle: 0,
+          roleplaySessionsPerCycle: 3,
+        },
+        features: {
+          bot: false,
+          calendar: false,
+          team: false,
+          customPlaybooks: false,
+          coaching: false,
+          webhooks: false,
+          enterpriseModel: false,
+        },
+        catalog: [],
+      }),
+    );
+    const status = await fetchBillingStatus();
+    expect(status.plan).toBe('TRIAL');
+    expect(status.usage.uploadMinutes).toBe(30);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ url: 'https://checkout.stripe.com/c/pay/cs_1' }),
+    );
+    const checkout = await createCheckoutSession('GROWTH');
+    expect(checkout.url).toContain('checkout.stripe.com');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ url: 'https://billing.stripe.com/p/session/bps_1' }),
+    );
+    const portal = await createBillingPortalSession();
+    expect(portal.url).toContain('billing.stripe.com');
+
+    // HTTP 402 -> PlanLimitError tipado
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          statusCode: 402,
+          code: 'FEATURE_NOT_IN_PLAN',
+          message: 'Bot disponível a partir do plano Solo.',
+          currentPlan: 'TRIAL',
+          requiredPlan: 'SOLO',
+          upgradeUrl: '/billing',
+        },
+        402,
+      ),
+    );
+    await expect(
+      dispatchMeetingBot({ meetingUrl: 'https://meet.google.com/abc-defg-hij' }),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof PlanLimitError &&
+        err.statusCode === 402 &&
+        err.code === 'FEATURE_NOT_IN_PLAN' &&
+        err.requiredPlan === 'SOLO',
+    );
   });
 });
