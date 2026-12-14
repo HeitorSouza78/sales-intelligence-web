@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
+  approveProposedActions,
+  connectMockCrm,
+  createActionApprovalLink,
   createBillingPortalSession,
   createCheckoutSession,
   createOrganizationInvite,
@@ -13,10 +16,12 @@ import {
   deleteWebhook,
   disconnectCalendar,
   dispatchMeetingBot,
+  fetchActions,
   fetchBillingStatus,
   fetchCalendarAuthUrl,
   fetchCalendarStatus,
   fetchCoachingOverview,
+  fetchCrmConnection,
   fetchMeetingById,
   fetchMeetings,
   fetchOrganization,
@@ -42,6 +47,7 @@ import {
   sendRoleplayMessage,
   syncCalendar,
   testWebhook,
+  undoProposedAction,
   updateCalendarPreferences,
   updateMemberRole,
   updateOrganization,
@@ -1097,5 +1103,92 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     expect(updated.recordingConsentPolicyAcceptedAt).toBe(
       '2026-12-14T12:00:00Z',
     );
+  });
+
+  it('funções de CRM (/crm/*) e Ações Pós-Call (/actions/*) funcionam e propagam PlanLimitError 402', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        connected: false,
+        pipedriveConfigured: false,
+        connection: null,
+        supportedProviders: [],
+      }),
+    );
+    const crmStatus = await fetchCrmConnection();
+    expect(crmStatus.connected).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'conn-1',
+        provider: 'MOCK',
+        status: 'CONNECTED',
+        accountLabel: 'Sandbox Comercial B2B',
+        apiDomain: 'https://mock.crm.local',
+        fieldMapping: null,
+        dryRun: true,
+        lastSyncedAt: null,
+        lastError: null,
+        createdAt: '2026-12-14T14:00:00Z',
+        updatedAt: '2026-12-14T14:00:00Z',
+      }),
+    );
+    const mockConn = await connectMockCrm({ dryRun: true });
+    expect(mockConn.provider).toBe('MOCK');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        items: [],
+        summary: {
+          proposedCount: 2,
+          approvedCount: 0,
+          executedCount: 1,
+          failedCount: 0,
+          undoneCount: 0,
+        },
+      }),
+    );
+    const actionsRes = await fetchActions({ status: 'PROPOSED' });
+    expect(actionsRes.summary.proposedCount).toBe(2);
+
+    // 402 ao aprovar CRM real abaixo do Growth
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          statusCode: 402,
+          code: 'FEATURE_NOT_IN_PLAN',
+          message: 'CRM nativo disponível no plano Growth.',
+          currentPlan: 'STARTER',
+          requiredPlan: 'GROWTH',
+          upgradeUrl: '/billing',
+        },
+        402,
+      ),
+    );
+    await expect(
+      approveProposedActions({ actionIds: ['a-1'] }),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof PlanLimitError &&
+        err.statusCode === 402 &&
+        err.requiredPlan === 'GROWTH',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ id: 'a-1', status: 'UNDONE' }),
+    );
+    const undone = await undoProposedAction('a-1');
+    expect(undone.status).toBe('UNDONE');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        token: 'tok-abc',
+        approvalUrl: 'http://localhost:5173/approve/tok-abc',
+        expiresAt: '2026-12-15T14:00:00Z',
+      }),
+    );
+    const link = await createActionApprovalLink('m-1');
+    expect(link.approvalUrl).toContain('/approve/tok-abc');
   });
 });

@@ -4,6 +4,8 @@ import { ManagerRoute } from './components/ManagerRoute';
 import { MeetingDetail } from './components/MeetingDetail';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
+import { ActionApprovalPage } from './pages/ActionApprovalPage';
+import { ActionsPage } from './pages/ActionsPage';
 import { BillingPage } from './pages/BillingPage';
 import { CoachingPage } from './pages/CoachingPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
@@ -29,11 +31,13 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/approve/:token" element={<ActionApprovalPage />} />
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route path="/" element={<MeetingsListPage />} />
               <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+              <Route path="/actions" element={<ActionsPage />} />
               <Route path="/roleplay" element={<RoleplayPage />} />
               <Route path="/integrations" element={<IntegrationsPage />} />
               <Route element={<ManagerRoute />}>

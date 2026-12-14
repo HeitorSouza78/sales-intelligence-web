@@ -5,6 +5,7 @@ import {
   BarChart3,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
   CreditCard,
   Crown,
   LogOut,
@@ -18,6 +19,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import {
   type BillingStatusResponse,
+  fetchActions,
   fetchBillingStatus,
 } from '../services/api';
 import { BrandLogo } from './BrandLogo';
@@ -36,6 +38,7 @@ export function AppShell() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [billingStatus, setBillingStatus] =
     useState<BillingStatusResponse | null>(null);
+  const [pendingActionsCount, setPendingActionsCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -45,6 +48,13 @@ export function AppShell() {
       })
       .catch(() => {
         // Indicador de billing é complementar e não bloqueia a navegação
+      });
+    fetchActions({ status: 'PROPOSED', limit: 1 })
+      .then((res) => {
+        if (active) setPendingActionsCount(res.summary.proposedCount);
+      })
+      .catch(() => {
+        // Badge de ações pendentes é complementar
       });
     return () => {
       active = false;
@@ -59,6 +69,7 @@ export function AppShell() {
   const isPlaybooksRoute = pathname.startsWith('/playbooks');
   const isCoachingRoute = pathname.startsWith('/coaching');
   const isRoleplayRoute = pathname.startsWith('/roleplay');
+  const isActionsRoute = pathname.startsWith('/actions');
   const isBillingRoute = pathname.startsWith('/billing');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
 
@@ -73,8 +84,21 @@ export function AppShell() {
           billingStatus.limits.botMinutesPerCycle >=
           0.85));
 
-  const navItems = [
+  const navItems: Array<{
+    to: string;
+    label: string;
+    icon: typeof Video;
+    end: boolean;
+    badge?: number;
+  }> = [
     { to: '/', label: 'Reuniões', icon: Video, end: true },
+    {
+      to: '/actions',
+      label: 'Ações & CRM',
+      icon: ClipboardList,
+      end: false,
+      badge: pendingActionsCount > 0 ? pendingActionsCount : undefined,
+    },
     { to: '/roleplay', label: 'Roleplay IA', icon: Swords, end: false },
     ...(isManager
       ? [
@@ -174,7 +198,12 @@ export function AppShell() {
                       }`}
                       aria-hidden="true"
                     />
-                    {item.label}
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span className="rounded-full bg-indigo-500/25 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-indigo-200 ring-1 ring-inset ring-indigo-400/30">
+                        {item.badge}
+                      </span>
+                    )}
                   </>
                 )}
               </NavLink>
@@ -280,6 +309,10 @@ export function AppShell() {
             ) : isBillingRoute ? (
               <span className="font-semibold text-slate-900">
                 Plano &amp; Consumo
+              </span>
+            ) : isActionsRoute ? (
+              <span className="font-semibold text-slate-900">
+                Ações &amp; CRM
               </span>
             ) : isRoleplayRoute ? (
               <span className="font-semibold text-slate-900">Roleplay IA</span>

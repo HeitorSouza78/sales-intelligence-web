@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AutoCaptureSection } from '../components/AutoCaptureSection';
+import { CrmConnectorSection } from '../components/CrmConnectorSection';
 import { WebhookOutboxHistory } from '../components/WebhookOutboxHistory';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -466,6 +467,9 @@ export function IntegrationsPage() {
           </button>
         )}
       </header>
+
+      {/* Seção Conector CRM Nativo & Ações 1-Toque (Fase 15) */}
+      <CrmConnectorSection />
 
       {/* Seção Captura Automática de Reuniões (Disponível para SELLER e MANAGER) */}
       <AutoCaptureSection />

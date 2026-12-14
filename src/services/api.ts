@@ -1720,6 +1720,7 @@ export interface BillingPlanFeatures {
   customPlaybooks: boolean;
   coaching: boolean;
   webhooks: boolean;
+  crmSync?: boolean;
   enterpriseModel: boolean;
 }
 
@@ -1868,5 +1869,499 @@ export async function updateOrganizationPrivacy(input: {
     id: string;
     retentionDays: number;
     recordingConsentPolicyAcceptedAt: string | null;
+  }>;
+}
+
+// ─── Fase 15: Conectores CRM & Camada de Ações Pós-Call ─────────────────────
+
+export type CrmProvider = 'PIPEDRIVE' | 'RD_STATION' | 'MOCK';
+export type CrmConnectionStatus = 'CONNECTED' | 'ERROR' | 'DISCONNECTED';
+
+export interface CrmFieldMapping {
+  hotStageId?: string | null;
+  warmStageId?: string | null;
+  atRiskStageId?: string | null;
+  defaultActivityType?: string | null;
+  autoSyncScorecard?: boolean;
+}
+
+export interface CrmConnectionSummary {
+  id: string;
+  provider: CrmProvider;
+  status: CrmConnectionStatus;
+  accountLabel: string | null;
+  apiDomain: string | null;
+  fieldMapping: CrmFieldMapping | null;
+  dryRun: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CrmConnectionStatusResponse {
+  connected: boolean;
+  pipedriveConfigured: boolean;
+  connection: CrmConnectionSummary | null;
+  supportedProviders: Array<{
+    provider: CrmProvider;
+    name: string;
+    available: boolean;
+    comingSoon?: boolean;
+    description: string;
+  }>;
+}
+
+export interface CrmStageOption {
+  id: string;
+  name: string;
+  pipelineName: string | null;
+  orderNr: number;
+}
+
+export interface CrmDealSummary {
+  id: string;
+  title: string;
+  organizationName: string | null;
+  personName: string | null;
+  personEmail: string | null;
+  stageId: string | null;
+  stageName: string | null;
+  value: number | null;
+  currency: string | null;
+  status: string;
+}
+
+export type ProposedActionType =
+  | 'CRM_CREATE_NOTE'
+  | 'CRM_CREATE_TASK'
+  | 'CRM_UPDATE_DEAL'
+  | 'FOLLOWUP_EMAIL_DRAFT'
+  | 'NEXT_MEETING_TASK';
+
+export type ProposedActionStatus =
+  | 'PROPOSED'
+  | 'APPROVED'
+  | 'EXECUTING'
+  | 'EXECUTED'
+  | 'FAILED'
+  | 'REJECTED'
+  | 'UNDONE';
+
+export interface ProposedActionItem {
+  id: string;
+  organizationId: string;
+  meetingId: string;
+  userId: string;
+  crmConnectionId: string | null;
+  type: ProposedActionType;
+  status: ProposedActionStatus;
+  isReversible: boolean;
+  title: string;
+  rationale: string | null;
+  targetDealId: string | null;
+  targetDealTitle: string | null;
+  payload: Record<string, unknown>;
+  previousState: Record<string, unknown> | null;
+  externalResourceId: string | null;
+  executedInDryRun: boolean;
+  idempotencyKey: string;
+  attempts: number;
+  maxAttempts: number;
+  nextAttemptAt: string | null;
+  lastError: string | null;
+  approvedByUserId: string | null;
+  approvedViaToken: boolean;
+  approvedAt: string | null;
+  executedAt: string | null;
+  undoneAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  meeting?: { id: string; title: string };
+  crmConnection?: { id: string; provider: CrmProvider; dryRun: boolean } | null;
+}
+
+export interface ActionsListResponse {
+  items: ProposedActionItem[];
+  summary: {
+    proposedCount: number;
+    approvedCount: number;
+    executedCount: number;
+    failedCount: number;
+    undoneCount: number;
+  };
+}
+
+export interface ActionAuditLogEntry {
+  id: string;
+  actionId: string;
+  fromStatus: ProposedActionStatus | null;
+  toStatus: ProposedActionStatus;
+  actorType: string;
+  actorId: string | null;
+  actorIp: string | null;
+  actorUserAgent: string | null;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface ApprovalLinkCreatedResponse {
+  token: string;
+  approvalUrl: string;
+  expiresAt: string;
+}
+
+export interface PublicApprovalLinkContext {
+  expiresAt: string;
+  usedAt: string | null;
+  meeting: {
+    id: string;
+    title: string;
+    scheduledAt: string;
+    complianceScore: number | null;
+    summary: string | null;
+    dealHealth: DealHealth | null;
+  };
+  crmConnected: boolean;
+  crmProvider: CrmProvider | null;
+  crmDryRun: boolean;
+  actions: ProposedActionItem[];
+}
+
+export async function fetchCrmConnection(): Promise<CrmConnectionStatusResponse> {
+  const res = await authFetch('/crm/connection');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o status do conector CRM.');
+  }
+  return res.json() as Promise<CrmConnectionStatusResponse>;
+}
+
+export async function fetchPipedriveAuthUrl(): Promise<{ authUrl: string }> {
+  const res = await authFetch('/crm/pipedrive/auth-url');
+  await throwIfPlanLimitError(res);
+  if (res.status === 503 || res.status === 400 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'OAuth do Pipedrive não configurado neste ambiente.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar a conexão com o Pipedrive.');
+  }
+  return res.json() as Promise<{ authUrl: string }>;
+}
+
+export async function connectMockCrm(input?: {
+  dryRun?: boolean;
+  accountLabel?: string;
+}): Promise<CrmConnectionSummary> {
+  const res = await authFetch('/crm/mock/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input ?? {}),
+  });
+  if (res.status === 403 || res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível ativar o CRM Demo / Sandbox.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível ativar o CRM Demo.');
+  }
+  return res.json() as Promise<CrmConnectionSummary>;
+}
+
+export async function updateCrmConnection(input: {
+  dryRun?: boolean;
+  fieldMapping?: CrmFieldMapping;
+}): Promise<CrmConnectionSummary> {
+  const res = await authFetch('/crm/connection', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível atualizar a configuração do CRM.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível salvar a configuração do CRM.');
+  }
+  return res.json() as Promise<CrmConnectionSummary>;
+}
+
+export async function disconnectCrm(): Promise<{ disconnected: boolean }> {
+  const res = await authFetch('/crm/connection', { method: 'DELETE' });
+  if (!res.ok) {
+    throw new Error('Não foi possível desconectar o CRM.');
+  }
+  return res.json() as Promise<{ disconnected: boolean }>;
+}
+
+export async function fetchCrmStages(): Promise<CrmStageOption[]> {
+  const res = await authFetch('/crm/stages');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar as etapas do funil do CRM.');
+  }
+  return res.json() as Promise<CrmStageOption[]>;
+}
+
+export async function searchCrmDeals(params?: {
+  q?: string;
+  email?: string;
+  limit?: number;
+}): Promise<CrmDealSummary[]> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set('q', params.q);
+  if (params?.email) qs.set('email', params.email);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  const res = await authFetch(`/crm/deals/search${query ? `?${query}` : ''}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível buscar negócios no CRM.');
+  }
+  return res.json() as Promise<CrmDealSummary[]>;
+}
+
+export async function fetchActions(params?: {
+  meetingId?: string;
+  status?: ProposedActionStatus;
+  limit?: number;
+}): Promise<ActionsListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.meetingId) qs.set('meetingId', params.meetingId);
+  if (params?.status) qs.set('status', params.status);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  const res = await authFetch(`/actions${query ? `?${query}` : ''}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar a fila de ações.');
+  }
+  return res.json() as Promise<ActionsListResponse>;
+}
+
+export async function generateMeetingActions(
+  meetingId: string,
+): Promise<{ created: number }> {
+  const res = await authFetch(
+    `/actions/meetings/${encodeURIComponent(meetingId)}/generate`,
+    { method: 'POST' },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar as ações sugeridas para esta reunião.',
+      ),
+    );
+  }
+  return res.json() as Promise<{ created: number }>;
+}
+
+export async function updateProposedAction(
+  actionId: string,
+  input: {
+    title?: string;
+    targetDealId?: string | null;
+    targetDealTitle?: string | null;
+    payload?: Record<string, unknown>;
+  },
+): Promise<ProposedActionItem> {
+  const res = await authFetch(`/actions/${encodeURIComponent(actionId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Não foi possível editar esta ação.'),
+    );
+  }
+  return res.json() as Promise<ProposedActionItem>;
+}
+
+export async function approveProposedActions(input: {
+  actionIds: string[];
+  targetDealId?: string;
+  targetDealTitle?: string;
+}): Promise<{ approvedCount: number; items: ProposedActionItem[] }> {
+  const res = await authFetch('/actions/approve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  await throwIfPlanLimitError(res);
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível aprovar as ações selecionadas.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    approvedCount: number;
+    items: ProposedActionItem[];
+  }>;
+}
+
+export async function rejectProposedAction(
+  actionId: string,
+  reason?: string,
+): Promise<ProposedActionItem> {
+  const res = await authFetch(
+    `/actions/${encodeURIComponent(actionId)}/reject`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reason ? { reason } : {}),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Não foi possível rejeitar a ação.'),
+    );
+  }
+  return res.json() as Promise<ProposedActionItem>;
+}
+
+export async function retryProposedAction(
+  actionId: string,
+): Promise<ProposedActionItem> {
+  const res = await authFetch(
+    `/actions/${encodeURIComponent(actionId)}/retry`,
+    { method: 'POST' },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível reexecutar a ação.',
+      ),
+    );
+  }
+  return res.json() as Promise<ProposedActionItem>;
+}
+
+export async function undoProposedAction(
+  actionId: string,
+): Promise<ProposedActionItem> {
+  const res = await authFetch(`/actions/${encodeURIComponent(actionId)}/undo`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível desfazer esta ação no CRM.',
+      ),
+    );
+  }
+  return res.json() as Promise<ProposedActionItem>;
+}
+
+export async function fetchActionAuditLog(
+  actionId: string,
+): Promise<ActionAuditLogEntry[]> {
+  const res = await authFetch(
+    `/actions/${encodeURIComponent(actionId)}/audit`,
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o histórico de auditoria.');
+  }
+  return res.json() as Promise<ActionAuditLogEntry[]>;
+}
+
+export async function createActionApprovalLink(
+  meetingId: string,
+): Promise<ApprovalLinkCreatedResponse> {
+  const res = await authFetch('/actions/approval-link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ meetingId }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar o link de aprovação 1-toque.',
+      ),
+    );
+  }
+  return res.json() as Promise<ApprovalLinkCreatedResponse>;
+}
+
+export async function fetchPublicApprovalLink(
+  token: string,
+): Promise<PublicApprovalLinkContext> {
+  const res = await fetch(
+    `${API_BASE_URL}/actions/approve-link/${encodeURIComponent(token)}`,
+  );
+  if (res.status === 404) {
+    throw new Error('Link de aprovação inválido ou expirado.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar as ações deste link.');
+  }
+  return res.json() as Promise<PublicApprovalLinkContext>;
+}
+
+export async function searchDealsByApprovalToken(
+  token: string,
+  q?: string,
+): Promise<CrmDealSummary[]> {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+  const res = await fetch(
+    `${API_BASE_URL}/actions/approve-link/${encodeURIComponent(token)}/deals${qs}`,
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível buscar negócios no CRM.');
+  }
+  return res.json() as Promise<CrmDealSummary[]>;
+}
+
+export async function submitPublicApprovalLink(
+  token: string,
+  input: {
+    approveActionIds?: string[];
+    rejectActionIds?: string[];
+    targetDealId?: string;
+    targetDealTitle?: string;
+  },
+): Promise<{
+  approvedCount: number;
+  rejectedCount: number;
+  remainingPending: number;
+}> {
+  const res = await fetch(
+    `${API_BASE_URL}/actions/approve-link/${encodeURIComponent(token)}/submit`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  await throwIfPlanLimitError(res);
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível processar sua aprovação.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    approvedCount: number;
+    rejectedCount: number;
+    remainingPending: number;
   }>;
 }

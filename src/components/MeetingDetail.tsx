@@ -72,6 +72,7 @@ import {
   MEETING_TYPE_LABELS,
   MEETING_TYPE_STYLES,
 } from '../utils/meetingLabels';
+import { PostCallActionsPanel } from './PostCallActionsPanel';
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -715,6 +716,10 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
           </div>
         ) : (
           <>
+            {status === 'COMPLETED' && (
+              <PostCallActionsPanel meetingId={meetingId} />
+            )}
+
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {/* Player de Vídeo */}
               <section
