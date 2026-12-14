@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -27,6 +27,7 @@ import {
   Sparkles,
   Swords,
   Tag,
+  Trash2,
   TrendingUp,
   Video,
   Wifi,
@@ -34,6 +35,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 import {
   type AnalyzedActionItem,
   type CoachingRewriteItem,
@@ -54,6 +56,8 @@ import {
   type WhatsappKit,
 } from '../hooks/useMeetingSocket';
 import {
+  type AiTelemetry,
+  deleteMeeting,
   extractTypeFromNotes,
   fetchMeetingById,
   type FollowUpEmailStored,
@@ -217,6 +221,9 @@ function TimestampPill({
 }
 
 export function MeetingDetail({ meetingId }: MeetingDetailProps) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const isManager = user?.role === 'MANAGER';
   const [searchParams] = useSearchParams();
   const initialTimestampParam = searchParams.get('t');
   const parsedInitialSeek =
@@ -253,6 +260,9 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   >(null);
   const [handoffAudit, setHandoffAudit] = useState<HandoffAudit | null>(null);
   const [whatsappKit, setWhatsappKit] = useState<WhatsappKit | null>(null);
+  const [aiTelemetry, setAiTelemetry] = useState<AiTelemetry | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeletingMeeting, setIsDeletingMeeting] = useState(false);
   const [whatsappTab, setWhatsappTab] =
     useState<WhatsappTabKey>('immediateFollowUp');
   const [whatsappDrafts, setWhatsappDrafts] = useState<
@@ -329,6 +339,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         setCoachingRewrites(data.coachingRewrites ?? null);
         setHandoffAudit(data.handoffAudit ?? null);
         setWhatsappKit(data.whatsappKit ?? null);
+        setAiTelemetry(data.aiTelemetry ?? null);
         setCachedFollowUp(data.followUpEmail ?? null);
       })
       .catch((err: Error) => {
@@ -513,6 +524,23 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
 
   const mailtoHref = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
 
+  const handleConfirmDeleteMeeting = async () => {
+    setIsDeletingMeeting(true);
+    try {
+      await deleteMeeting(meetingId);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível excluir a reunião.',
+      );
+      setIsDeleteModalOpen(false);
+    } finally {
+      setIsDeletingMeeting(false);
+    }
+  };
+
   const scoreColor =
     complianceScore !== null && complianceScore >= 80
       ? 'text-emerald-700'
@@ -579,10 +607,22 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                 )}
               </div>
               {createdAt && (
-                <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-slate-500">
-                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  Enviada em {formatPtBrDateTime(createdAt)}
-                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                    Enviada em {formatPtBrDateTime(createdAt)}
+                  </span>
+                  {isManager && aiTelemetry && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] text-slate-600">
+                      {aiTelemetry.stageTimingsMs?.totalMs
+                        ? `${(aiTelemetry.stageTimingsMs.totalMs / 1000).toFixed(1)}s`
+                        : 'IA'}
+                      {aiTelemetry.modelId
+                        ? ` · ${aiTelemetry.modelId.split('.').pop()?.split(':')[0] ?? aiTelemetry.modelId}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -599,6 +639,15 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
               Gerar e-mail de follow-up
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setIsDeleteModalOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Excluir reunião (LGPD)
+          </button>
 
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset ${
@@ -1288,6 +1337,15 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                               >
                                 {riskMeta.label}
                               </span>
+                              {item.verified && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                                  <CheckCircle2
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  Verificada na transcrição
+                                </span>
+                              )}
                             </div>
                             {typeof item.timestampSeconds === 'number' && (
                               <TimestampPill
@@ -1299,6 +1357,11 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                           <p className="mt-2.5 text-sm font-medium text-slate-900">
                             {item.promise}
                           </p>
+                          {item.verbatimQuote && (
+                            <blockquote className="mt-2 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs italic leading-relaxed text-slate-600">
+                              &ldquo;{item.verbatimQuote}&rdquo;
+                            </blockquote>
+                          )}
                           {item.alertNote && (
                             <p className="mt-2 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-900">
                               <strong className="font-semibold">
@@ -1747,6 +1810,48 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
           </>
         )}
       </main>
+
+      {/* Modal de Exclusão Permanente (LGPD) */}
+      {isDeleteModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lgpd-delete-modal-title"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="lgpd-delete-modal-title"
+              className="text-base font-semibold text-slate-950"
+            >
+              Excluir reunião permanentemente (LGPD)?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              Esta ação apagará permanentemente o vídeo e o áudio armazenados no
+              Amazon S3, além da transcrição, análise de IA, promessas e itens
+              de ação no banco de dados. Esta operação não pode ser desfeita.
+            </p>
+            <div className="mt-6 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isDeletingMeeting}
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingMeeting}
+                onClick={() => void handleConfirmDeleteMeeting()}
+                className="cursor-pointer rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {isDeletingMeeting ? 'Excluindo...' : 'Excluir permanentemente'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de E-mail de Follow-up em 1 Clique */}
       {isEmailModalOpen && (

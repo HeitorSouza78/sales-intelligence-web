@@ -138,6 +138,7 @@ export function MeetingsListPage() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStep, setUploadStep] = useState<string | null>(null);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Ações de exclusão e reprocessamento
@@ -345,6 +346,13 @@ export function MeetingsListPage() {
     setTitleError(null);
     setFileError(null);
 
+    if (!consentConfirmed) {
+      setUploadError(
+        'Confirme que os participantes foram avisados sobre a gravação desta reunião (LGPD).',
+      );
+      return;
+    }
+
     if (activeModalTab === 'BOT') {
       const trimmedUrl = botMeetingUrl.trim();
       if (!trimmedUrl) {
@@ -358,6 +366,7 @@ export function MeetingsListPage() {
         setUploadStep('Despachando bot gravador para a call...');
         const dispatched = await dispatchMeetingBot({
           meetingUrl: trimmedUrl,
+          recordingConsentConfirmed: true,
           ...(title.trim() ? { title: title.trim() } : {}),
           ...(selectedPlaybookId ? { playbookId: selectedPlaybookId } : {}),
         });
@@ -394,6 +403,7 @@ export function MeetingsListPage() {
         const imported = await importMeetingFromUrl({
           recordingUrl: trimmedLink,
           title: trimmedTitle,
+          recordingConsentConfirmed: true,
           ...(selectedPlaybookId ? { playbookId: selectedPlaybookId } : {}),
         });
         setIsModalOpen(false);
@@ -434,6 +444,7 @@ export function MeetingsListPage() {
           trimmedTitle,
           selectedFile.size,
           selectedPlaybookId || undefined,
+          true,
         );
 
       setUploadStep('Enviando vídeo diretamente para o Amazon S3...');
@@ -1267,6 +1278,24 @@ export function MeetingsListPage() {
                   )}
                 </div>
               )}
+
+              <label
+                htmlFor="meeting-lgpd-consent"
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs leading-relaxed text-slate-700"
+              >
+                <input
+                  id="meeting-lgpd-consent"
+                  type="checkbox"
+                  checked={consentConfirmed}
+                  disabled={isUploading}
+                  onChange={(e) => setConsentConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>
+                  Confirmo que os participantes foram avisados sobre a gravação
+                  desta reunião (LGPD).
+                </span>
+              </label>
 
               {uploadError && (
                 <div

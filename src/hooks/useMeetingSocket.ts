@@ -28,6 +28,7 @@ export interface AnalyzedActionItem {
 }
 
 export interface TranscriptSegment {
+  segmentId?: string;
   startSeconds: number;
   endSeconds: number;
   speaker?: string;
@@ -42,6 +43,9 @@ export interface ObjectionItem {
   timestampSeconds?: number;
   severity?: ObjectionSeverity;
   handlingFeedback?: string;
+  segmentIds?: string[];
+  verbatimQuote?: string;
+  verified?: boolean;
 }
 
 export interface ScorecardCriterionResult {
@@ -86,6 +90,8 @@ export interface CoachingRewriteItem {
   whatYouSaid: string;
   whatToSayNext: string;
   rationale: string;
+  segmentIds?: string[];
+  verified?: boolean;
 }
 
 export type HandoffPromiseCategory =
@@ -103,6 +109,9 @@ export interface HandoffPromiseItem {
   timestampSeconds?: number;
   riskLevel: RiskLevel;
   alertNote?: string;
+  segmentIds?: string[];
+  verbatimQuote?: string;
+  verified?: boolean;
 }
 
 export interface HandoffAudit {

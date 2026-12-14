@@ -45,6 +45,7 @@ import {
   updateCalendarPreferences,
   updateMemberRole,
   updateOrganization,
+  updateOrganizationPrivacy,
   updatePlaybook,
   updateWebhook,
   uploadVideoToS3,
@@ -1075,6 +1076,26 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
         err.statusCode === 402 &&
         err.code === 'FEATURE_NOT_IN_PLAN' &&
         err.requiredPlan === 'SOLO',
+    );
+  });
+
+  it('updateOrganizationPrivacy atualiza retenção LGPD e aceite da política', async () => {
+    setAccessToken('access-1');
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'org-1',
+        retentionDays: 60,
+        recordingConsentPolicyAcceptedAt: '2026-12-14T12:00:00Z',
+      }),
+    );
+
+    const updated = await updateOrganizationPrivacy({
+      retentionDays: 60,
+      acceptConsentPolicy: true,
+    });
+    expect(updated.retentionDays).toBe(60);
+    expect(updated.recordingConsentPolicyAcceptedAt).toBe(
+      '2026-12-14T12:00:00Z',
     );
   });
 });

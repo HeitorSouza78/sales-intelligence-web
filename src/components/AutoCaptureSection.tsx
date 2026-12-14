@@ -76,6 +76,7 @@ export function AutoCaptureSection() {
   const [instantUrl, setInstantUrl] = useState('');
   const [instantTitle, setInstantTitle] = useState('');
   const [instantPlaybookId, setInstantPlaybookId] = useState('');
+  const [instantConsent, setInstantConsent] = useState(false);
   const [isDispatchingInstant, setIsDispatchingInstant] = useState(false);
   const [instantError, setInstantError] = useState<string | null>(null);
   const [instantSuccess, setInstantSuccess] = useState<string | null>(null);
@@ -239,11 +240,18 @@ export function AutoCaptureSection() {
       setInstantError('Cole o link do Google Meet, Zoom ou Microsoft Teams.');
       return;
     }
+    if (!instantConsent) {
+      setInstantError(
+        'Confirme que os participantes foram avisados sobre a gravação desta reunião (LGPD).',
+      );
+      return;
+    }
 
     setIsDispatchingInstant(true);
     try {
       const dispatched = await dispatchMeetingBot({
         meetingUrl: instantUrl.trim(),
+        recordingConsentConfirmed: true,
         ...(instantTitle.trim() ? { title: instantTitle.trim() } : {}),
         ...(instantPlaybookId ? { playbookId: instantPlaybookId } : {}),
       });
@@ -616,6 +624,24 @@ export function AutoCaptureSection() {
                   </select>
                 </div>
               </div>
+
+              <label
+                htmlFor="instant-bot-lgpd-consent"
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs leading-relaxed text-slate-700"
+              >
+                <input
+                  id="instant-bot-lgpd-consent"
+                  type="checkbox"
+                  checked={instantConsent}
+                  disabled={isDispatchingInstant}
+                  onChange={(e) => setInstantConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>
+                  Confirmo que os participantes foram avisados sobre a gravação
+                  desta reunião (LGPD).
+                </span>
+              </label>
 
               {instantError && (
                 <div

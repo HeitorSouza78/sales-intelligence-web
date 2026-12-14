@@ -55,7 +55,9 @@ export type PlanLimitErrorCode =
   | 'TRIAL_EXPIRED'
   | 'QUOTA_EXCEEDED'
   | 'FEATURE_NOT_IN_PLAN'
-  | 'SEAT_LIMIT_REACHED';
+  | 'SEAT_LIMIT_REACHED'
+  | 'COST_CAP_EXCEEDED'
+  | 'ORG_PAUSED';
 
 export class PlanLimitError extends Error {
   readonly statusCode = 402;
@@ -419,6 +421,9 @@ export interface MeetingDetailResponse {
   coachingRewrites?: CoachingRewriteItem[] | null;
   handoffAudit?: HandoffAudit | null;
   whatsappKit?: WhatsappKit | null;
+  aiTelemetry?: AiTelemetry | null;
+  recordingConsentConfirmed?: boolean;
+  recordingConsentConfirmedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   complianceScore: {
@@ -692,6 +697,7 @@ export async function requestUploadUrl(
   title: string,
   fileSize: number,
   playbookId?: string,
+  recordingConsentConfirmed = true,
 ): Promise<UploadUrlResponse> {
   const res = await authFetch('/meetings/upload-url', {
     method: 'POST',
@@ -699,6 +705,7 @@ export async function requestUploadUrl(
     body: JSON.stringify({
       title,
       fileSize,
+      recordingConsentConfirmed,
       ...(playbookId ? { playbookId } : {}),
     }),
   });
@@ -1318,6 +1325,7 @@ export async function dispatchMeetingBot(input: {
   title?: string;
   playbookId?: string;
   joinAt?: string;
+  recordingConsentConfirmed?: boolean;
 }): Promise<DispatchedBotResponse> {
   const res = await authFetch('/capture/bot', {
     method: 'POST',
@@ -1348,6 +1356,7 @@ export async function importMeetingFromUrl(input: {
   recordingUrl: string;
   title: string;
   playbookId?: string;
+  recordingConsentConfirmed?: boolean;
 }): Promise<ImportedUrlResponse> {
   const res = await authFetch('/capture/import-url', {
     method: 'POST',
@@ -1714,6 +1723,27 @@ export interface BillingPlanFeatures {
   enterpriseModel: boolean;
 }
 
+export interface AiTelemetry {
+  sttProvider?: string;
+  modelId?: string;
+  deepgramSeconds?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  discardedUnverifiedPromisesCount?: number;
+  stageTimingsMs?: Record<string, number>;
+}
+
+export interface BillingObservability {
+  cycleCostBrlCents: number;
+  costCapBrlCents: number;
+  processingPaused: boolean;
+  processingPausedReason: string | null;
+  avgTotalProcessingMs: number | null;
+  totalDiscardedUnverifiedPromises: number;
+  retentionDays: number;
+  recordingConsentPolicyAcceptedAt: string | null;
+}
+
 export interface BillingPlanCatalogItem {
   code: PaidPlanCode | 'TRIAL';
   name: string;
@@ -1725,6 +1755,8 @@ export interface BillingPlanCatalogItem {
   uploadMinutesPerCycle: number;
   botMinutesPerCycle: number;
   roleplaySessionsPerCycle: number;
+  defaultMonthlyCostCapBrlCents?: number;
+  extraBotHourPriceBrl?: number;
   features: BillingPlanFeatures;
   highlights: string[];
 }
@@ -1757,6 +1789,7 @@ export interface BillingStatusResponse {
   };
   features: BillingPlanFeatures;
   catalog: BillingPlanCatalogItem[];
+  observability?: BillingObservability | null;
 }
 
 export async function fetchBillingStatus(): Promise<BillingStatusResponse> {
@@ -1805,4 +1838,35 @@ export async function createBillingPortalSession(): Promise<{ url: string }> {
     throw new Error('Não foi possível abrir o portal de faturamento.');
   }
   return res.json() as Promise<{ url: string }>;
+}
+
+export async function updateOrganizationPrivacy(input: {
+  retentionDays?: 30 | 60 | 90;
+  acceptConsentPolicy?: boolean;
+}): Promise<{
+  id: string;
+  retentionDays: number;
+  recordingConsentPolicyAcceptedAt: string | null;
+}> {
+  const res = await authFetch('/organizations/privacy', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 403 || res.status === 400) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível atualizar a política de privacidade e retenção.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível salvar as configurações de LGPD.');
+  }
+  return res.json() as Promise<{
+    id: string;
+    retentionDays: number;
+    recordingConsentPolicyAcceptedAt: string | null;
+  }>;
 }

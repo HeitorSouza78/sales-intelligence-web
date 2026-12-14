@@ -9,6 +9,7 @@ import {
   Crown,
   ExternalLink,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Swords,
   Upload,
@@ -21,6 +22,7 @@ import {
   fetchBillingStatus,
   type PaidPlanCode,
   type SubscriptionStatus,
+  updateOrganizationPrivacy,
 } from '../services/api';
 
 const SUBSCRIPTION_STATUS_META: Record<
@@ -130,6 +132,8 @@ export function BillingPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingPlan, setPendingPlan] = useState<PaidPlanCode | null>(null);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
+  const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -180,6 +184,40 @@ export function BillingPage() {
           : 'Não foi possível abrir o portal de faturamento.',
       );
       setIsOpeningPortal(false);
+    }
+  };
+
+  const handleUpdatePrivacy = async (input: {
+    retentionDays?: 30 | 60 | 90;
+    acceptConsentPolicy?: boolean;
+  }) => {
+    setIsSavingPrivacy(true);
+    setActionError(null);
+    setPrivacyNotice(null);
+    try {
+      const updated = await updateOrganizationPrivacy(input);
+      setStatus((prev) =>
+        prev && prev.observability
+          ? {
+              ...prev,
+              observability: {
+                ...prev.observability,
+                retentionDays: updated.retentionDays,
+                recordingConsentPolicyAcceptedAt:
+                  updated.recordingConsentPolicyAcceptedAt,
+              },
+            }
+          : prev,
+      );
+      setPrivacyNotice('Política de retenção e privacidade LGPD atualizada.');
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível atualizar a política LGPD.',
+      );
+    } finally {
+      setIsSavingPrivacy(false);
     }
   };
 
@@ -433,6 +471,18 @@ export function BillingPage() {
                 const code = planItem.code as PaidPlanCode;
                 const isCurrent = status.plan === code;
                 const isBusy = pendingPlan === code;
+                const currentPrice =
+                  status.catalog.find((c) => c.code === status.plan)
+                    ?.priceMonthlyBrl ?? 0;
+                const actionLabel = isCurrent
+                  ? 'Plano atual'
+                  : isBusy
+                    ? 'Redirecionando...'
+                    : status.plan === 'TRIAL'
+                      ? 'Assinar agora'
+                      : planItem.priceMonthlyBrl > currentPrice
+                        ? 'Fazer upgrade'
+                        : 'Trocar plano';
 
                 return (
                   <div
@@ -488,19 +538,146 @@ export function BillingPage() {
                           : 'cursor-pointer bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-50'
                       }`}
                     >
-                      {isCurrent
-                        ? 'Plano atual'
-                        : isBusy
-                          ? 'Redirecionando...'
-                          : status.plan === 'TRIAL'
-                            ? 'Assinar agora'
-                            : 'Fazer upgrade'}
+                      {actionLabel}
                     </button>
                   </div>
                 );
               })}
             </div>
           </section>
+
+          {/* Governança, Custos & LGPD (MANAGER) */}
+          {status.observability && (
+            <section
+              aria-label="Governança, Custos e LGPD"
+              className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck
+                    className="h-5 w-5 text-indigo-600"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-950">
+                      Governança, Custos &amp; LGPD
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Proteção automática de custos de IA, guardrails anti-alucinação e retenção de mídia.
+                    </p>
+                  </div>
+                </div>
+                {status.observability.processingPaused && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Processamento pausado (Kill-Switch)
+                  </span>
+                )}
+              </div>
+
+              {status.observability.processingPaused &&
+                status.observability.processingPausedReason && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+                  >
+                    {status.observability.processingPausedReason}
+                  </div>
+                )}
+
+              {privacyNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+                >
+                  {privacyNotice}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Proteção de Gastos (Ciclo)
+                  </span>
+                  <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
+                    R${' '}
+                    {(status.observability.cycleCostBrlCents / 100).toFixed(2)}{' '}
+                    <span className="text-xs font-normal text-slate-500">
+                      / R${' '}
+                      {(status.observability.costCapBrlCents / 100).toFixed(2)}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Tempo Médio de Análise
+                  </span>
+                  <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
+                    {status.observability.avgTotalProcessingMs !== null
+                      ? `${(status.observability.avgTotalProcessingMs / 1000).toFixed(1)}s`
+                      : '—'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Promessas Não Verificadas Bloqueadas
+                  </span>
+                  <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-emerald-700">
+                    {status.observability.totalDiscardedUnverifiedPromises}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label
+                    htmlFor="lgpd-retention-select"
+                    className="text-xs font-semibold text-slate-700"
+                  >
+                    Retenção de mídia (LGPD):
+                  </label>
+                  <select
+                    id="lgpd-retention-select"
+                    disabled={isSavingPrivacy}
+                    value={status.observability.retentionDays}
+                    onChange={(e) =>
+                      void handleUpdatePrivacy({
+                        retentionDays: Number(e.target.value) as 30 | 60 | 90,
+                      })
+                    }
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value={30}>30 dias</option>
+                    <option value={60}>60 dias</option>
+                    <option value={90}>90 dias (padrão)</option>
+                  </select>
+                </div>
+
+                {status.observability.recordingConsentPolicyAcceptedAt ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Política de aviso de gravação aceita em{' '}
+                    {formatDatePtBr(
+                      status.observability.recordingConsentPolicyAcceptedAt,
+                    )}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isSavingPrivacy}
+                    onClick={() =>
+                      void handleUpdatePrivacy({ acceptConsentPolicy: true })
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Registrar ciência da política LGPD
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>
