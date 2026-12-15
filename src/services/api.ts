@@ -140,12 +140,17 @@ export interface AuthResponse extends AuthTokens {
   user: PublicUser;
 }
 
+export type MediaType = 'VIDEO' | 'AUDIO';
+
 export type MeetingSource =
   | 'MANUAL_UPLOAD'
   | 'BOT_MEET'
   | 'BOT_ZOOM'
   | 'BOT_TEAMS'
-  | 'EXTERNAL_URL';
+  | 'EXTERNAL_URL'
+  | 'AUDIO_UPLOAD'
+  | 'WHATSAPP_AUDIO'
+  | 'PHONE_CALL_AUDIO';
 
 export type BotStatus =
   | 'SCHEDULED'
@@ -168,6 +173,7 @@ export interface MeetingListItem {
   title: string;
   status: MeetingStatus;
   source?: MeetingSource;
+  mediaType?: MediaType;
   botStatus?: BotStatus | null;
   scheduledAt?: string;
   createdAt: string;
@@ -405,6 +411,9 @@ export interface MeetingDetailResponse {
   title: string;
   scheduledAt: string;
   videoUrl: string;
+  mediaUrl?: string;
+  mediaType?: MediaType;
+  mediaMimeType?: string | null;
   audioUrl: string | null;
   status: MeetingStatus;
   source?: MeetingSource;
@@ -448,6 +457,17 @@ export interface UploadUrlResponse {
   contentType: string;
   expiresInSeconds: number;
   requiredHeaders?: Record<string, string>;
+  mediaType?: MediaType;
+  mediaS3Key?: string;
+  requiresConfirmDispatch?: boolean;
+}
+
+export interface ConfirmAudioUploadResponse {
+  meetingId: string;
+  dispatched: boolean;
+  alreadyDispatched?: boolean;
+  messageId?: string;
+  reason?: string;
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
@@ -733,6 +753,74 @@ export async function requestUploadUrl(
   }
 
   return res.json() as Promise<UploadUrlResponse>;
+}
+
+export async function requestAudioUploadUrl(input: {
+  title: string;
+  fileSize: number;
+  contentType: string;
+  source: 'AUDIO_UPLOAD' | 'WHATSAPP_AUDIO' | 'PHONE_CALL_AUDIO';
+  playbookId?: string;
+  recordingConsentConfirmed: boolean;
+}): Promise<UploadUrlResponse> {
+  const res = await authFetch('/meetings/upload-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: input.title,
+      fileSize: input.fileSize,
+      mediaType: 'AUDIO',
+      contentType: input.contentType,
+      source: input.source,
+      recordingConsentConfirmed: input.recordingConsentConfirmed,
+      ...(input.playbookId ? { playbookId: input.playbookId } : {}),
+    }),
+  });
+
+  await throwIfPlanLimitError(res);
+
+  if (res.status === 413) {
+    throw new Error('O arquivo de áudio ultrapassa o limite de 200 MB.');
+  }
+  if (res.status === 429) {
+    throw new Error(
+      'Limite de envios por minuto atingido. Aguarde um instante.',
+    );
+  }
+  if (res.status === 400 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Formato de áudio, tamanho ou confirmação de consentimento inválido.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar o envio do áudio.');
+  }
+
+  return res.json() as Promise<UploadUrlResponse>;
+}
+
+export async function confirmAudioUpload(
+  meetingId: string,
+): Promise<ConfirmAudioUploadResponse> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/confirm-audio-upload`,
+    { method: 'POST' },
+  );
+  if (res.status === 400 || res.status === 403 || res.status === 404) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível confirmar o processamento deste áudio.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar a análise do áudio.');
+  }
+  return res.json() as Promise<ConfirmAudioUploadResponse>;
 }
 
 export async function uploadVideoToS3(

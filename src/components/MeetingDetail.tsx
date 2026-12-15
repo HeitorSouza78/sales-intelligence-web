@@ -63,7 +63,9 @@ import {
   type FollowUpEmailStored,
   type FollowUpTone,
   generateFollowUpEmail,
+  type MediaType,
   type MeetingPlaybookSummary,
+  type MeetingSource,
 } from '../services/api';
 import {
   ACTION_ITEM_TYPE_LABELS,
@@ -232,12 +234,15 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       ? Number(initialTimestampParam)
       : null;
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaRef = useRef<HTMLMediaElement | null>(null);
   const pendingSeekRef = useRef<number | null>(parsedInitialSeek);
 
   const [title, setTitle] = useState('Carregando reunião...');
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState('');
+  const [mediaType, setMediaType] = useState<MediaType>('VIDEO');
+  const [meetingSource, setMeetingSource] = useState<MeetingSource | null>(null);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [status, setStatus] = useState<MeetingStatus>('PENDING');
   const [complianceScore, setComplianceScore] = useState<number | null>(null);
@@ -279,27 +284,34 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
 
   const seekTo = useCallback((seconds: number) => {
     const safeSec = Math.max(0, seconds);
-    const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = safeSec;
+    const media = mediaRef.current;
+    if (!media) return;
+    media.currentTime = safeSec;
     setCurrentTime(safeSec);
-    void video.play().catch(() => {
+    void media.play().catch(() => {
       // Autoplay pode ser bloqueado se não houver interação prévia
     });
-    if (typeof video.scrollIntoView === 'function') {
-      video.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (typeof media.scrollIntoView === 'function') {
+      media.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, []);
 
   const handleVideoLoadedMetadata = () => {
-    if (pendingSeekRef.current !== null && videoRef.current) {
+    if (pendingSeekRef.current !== null && mediaRef.current) {
       const target = pendingSeekRef.current;
       pendingSeekRef.current = null;
-      videoRef.current.currentTime = target;
+      mediaRef.current.currentTime = target;
       setCurrentTime(target);
-      void videoRef.current.play().catch(() => {
+      void mediaRef.current.play().catch(() => {
         // Ignora bloqueio de autoplay inicial
       });
+    }
+  };
+
+  const handlePlaybackRateChange = (rate: number) => {
+    setPlaybackRate(rate);
+    if (mediaRef.current) {
+      mediaRef.current.playbackRate = rate;
     }
   };
 
@@ -319,7 +331,9 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         if (!active) return;
         setTitle(data.title);
         setCreatedAt(data.createdAt);
-        setVideoUrl(data.videoUrl);
+        setVideoUrl(data.mediaUrl || data.videoUrl);
+        setMediaType(data.mediaType ?? 'VIDEO');
+        setMeetingSource(data.source ?? null);
         setStatus(data.status);
         setComplianceScore(data.complianceScore?.score ?? null);
         setNotes(data.complianceScore?.notes ?? null);
@@ -721,47 +735,138 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             )}
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              {/* Player de Vídeo */}
+              {/* Player Executivo (Áudio-First ou Vídeo MP4) */}
               <section
-                aria-label="Reprodutor de vídeo da reunião"
+                aria-label={
+                  mediaType === 'AUDIO'
+                    ? 'Reprodutor de áudio da reunião'
+                    : 'Reprodutor de vídeo da reunião'
+                }
                 className="lg:col-span-2"
               >
                 <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
-                  <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
                     <div className="flex items-center gap-2">
-                      <Video
-                        className="h-4 w-4 text-indigo-600"
-                        aria-hidden="true"
-                      />
+                      {mediaType === 'AUDIO' ? (
+                        <Mic
+                          className="h-4 w-4 text-indigo-600"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Video
+                          className="h-4 w-4 text-indigo-600"
+                          aria-hidden="true"
+                        />
+                      )}
                       <h2 className="text-sm font-semibold text-slate-800">
-                        Gravação da Reunião
+                        {mediaType === 'AUDIO'
+                          ? 'Player de Áudio Sincronizado'
+                          : 'Gravação da Reunião'}
                       </h2>
+                      {meetingSource && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                          {meetingSource === 'WHATSAPP_AUDIO'
+                            ? 'Áudio WhatsApp'
+                            : meetingSource === 'PHONE_CALL_AUDIO'
+                              ? 'Ligação'
+                              : meetingSource === 'AUDIO_UPLOAD'
+                                ? 'Áudio Direto'
+                                : meetingSource === 'MANUAL_UPLOAD'
+                                  ? 'Vídeo MP4'
+                                  : meetingSource}
+                        </span>
+                      )}
                     </div>
-                    <span className="text-xs text-slate-500">
-                      Streaming seguro (Amazon S3)
-                    </span>
-                  </div>
-                  <div className="bg-slate-950">
-                    {videoUrl ? (
-                      <video
-                        ref={videoRef}
-                        controls
-                        preload="metadata"
-                        src={videoUrl}
-                        onLoadedMetadata={handleVideoLoadedMetadata}
-                        onTimeUpdate={(e) =>
-                          setCurrentTime(e.currentTarget.currentTime)
-                        }
-                        className="aspect-video w-full"
-                      >
-                        Seu navegador não suporta a reprodução de vídeo.
-                      </video>
-                    ) : (
-                      <div className="flex aspect-video w-full items-center justify-center text-sm text-slate-300">
-                        Vídeo indisponível para esta reunião.
+                    {mediaType === 'AUDIO' ? (
+                      <div className="flex items-center gap-1">
+                        {[1, 1.25, 1.5, 2].map((rate) => (
+                          <button
+                            key={rate}
+                            type="button"
+                            onClick={() => handlePlaybackRateChange(rate)}
+                            className={`cursor-pointer rounded-lg px-2 py-1 font-mono text-[11px] font-semibold transition ${
+                              playbackRate === rate
+                                ? 'bg-slate-950 text-white'
+                                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {rate}x
+                          </button>
+                        ))}
                       </div>
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        Streaming seguro (Amazon S3)
+                      </span>
                     )}
                   </div>
+
+                  {mediaType === 'AUDIO' ? (
+                    <div className="bg-slate-50/70 p-6">
+                      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                        <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
+                          <span className="font-medium text-slate-700">
+                            Clique em qualquer pílula ▶ MM:SS para saltar direto
+                            ao trecho
+                          </span>
+                          <span className="font-mono text-[11px] font-semibold text-indigo-700">
+                            {Math.floor(currentTime / 60)
+                              .toString()
+                              .padStart(2, '0')}
+                            :
+                            {Math.floor(currentTime % 60)
+                              .toString()
+                              .padStart(2, '0')}
+                          </span>
+                        </div>
+                        {videoUrl ? (
+                          <audio
+                            ref={(el) => {
+                              mediaRef.current = el;
+                            }}
+                            controls
+                            preload="metadata"
+                            src={videoUrl}
+                            onLoadedMetadata={handleVideoLoadedMetadata}
+                            onTimeUpdate={(e) =>
+                              setCurrentTime(e.currentTarget.currentTime)
+                            }
+                            className="w-full"
+                          >
+                            Seu navegador não suporta a reprodução de áudio.
+                          </audio>
+                        ) : (
+                          <p className="py-4 text-center text-sm text-slate-500">
+                            Áudio indisponível para esta reunião.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-slate-950">
+                      {videoUrl ? (
+                        <video
+                          ref={(el) => {
+                            mediaRef.current = el;
+                          }}
+                          controls
+                          preload="metadata"
+                          src={videoUrl}
+                          onLoadedMetadata={handleVideoLoadedMetadata}
+                          onTimeUpdate={(e) =>
+                            setCurrentTime(e.currentTarget.currentTime)
+                          }
+                          className="aspect-video w-full"
+                        >
+                          Seu navegador não suporta a reprodução de vídeo.
+                        </video>
+                      ) : (
+                        <div className="flex aspect-video w-full items-center justify-center text-sm text-slate-300">
+                          Vídeo indisponível para esta reunião.
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
 

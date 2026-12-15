@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetRefreshLockForTests,
   approveProposedActions,
+  confirmAudioUpload,
   connectMockCrm,
   createActionApprovalLink,
   createBillingPortalSession,
@@ -41,6 +42,7 @@ import {
   registerUser,
   removeOrganizationMember,
   reprocessMeeting,
+  requestAudioUploadUrl,
   requestUploadUrl,
   retryWebhookDelivery,
   revokeOrganizationInvite,
@@ -1190,5 +1192,43 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     );
     const link = await createActionApprovalLink('m-1');
     expect(link.approvalUrl).toContain('/approve/tok-abc');
+  });
+
+  it('requestAudioUploadUrl e confirmAudioUpload funcionam no pipeline Áudio-First (Fase 16A)', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-audio-1',
+        uploadUrl: 'https://s3.example/meetings/u/m-audio-1/audio.ogg',
+        contentType: 'audio/ogg',
+        expiresInSeconds: 900,
+        requiredHeaders: { 'Content-Type': 'audio/ogg' },
+        mediaType: 'AUDIO',
+        mediaS3Key: 'meetings/u/m-audio-1/audio.ogg',
+        requiresConfirmDispatch: true,
+      }),
+    );
+
+    const upload = await requestAudioUploadUrl({
+      title: 'Áudio WhatsApp',
+      fileSize: 512000,
+      contentType: 'audio/ogg',
+      source: 'WHATSAPP_AUDIO',
+      recordingConsentConfirmed: true,
+    });
+    expect(upload.mediaType).toBe('AUDIO');
+    expect(upload.requiresConfirmDispatch).toBe(true);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-audio-1',
+        dispatched: true,
+        messageId: 'sqs-123',
+      }),
+    );
+    const confirmed = await confirmAudioUpload('m-audio-1');
+    expect(confirmed.dispatched).toBe(true);
+    expect(confirmed.messageId).toBe('sqs-123');
   });
 });

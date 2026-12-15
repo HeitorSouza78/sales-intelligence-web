@@ -14,6 +14,7 @@ import { MeetingsListPage } from './pages/MeetingsListPage';
 import { PlaybooksPage } from './pages/PlaybooksPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { RoleplayPage } from './pages/RoleplayPage';
+import { ShareAudioPage } from './pages/ShareAudioPage';
 import { TeamPage } from './pages/TeamPage';
 
 function MeetingDetailPage() {
@@ -37,6 +38,7 @@ export function App() {
             <Route element={<AppShell />}>
               <Route path="/" element={<MeetingsListPage />} />
               <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+              <Route path="/share-audio" element={<ShareAudioPage />} />
               <Route path="/actions" element={<ActionsPage />} />
               <Route path="/roleplay" element={<RoleplayPage />} />
               <Route path="/integrations" element={<IntegrationsPage />} />

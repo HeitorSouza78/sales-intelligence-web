@@ -4,12 +4,16 @@ import {
   AlertCircle,
   Bot,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Copy,
+  FileAudio,
   FileVideo,
   Link2,
   ListChecks,
+  Mic,
   Plus,
   RotateCcw,
   Search,
@@ -24,6 +28,7 @@ import { io } from 'socket.io-client';
 import { useAuth } from '../hooks/useAuth';
 import {
   type BotStatus,
+  confirmAudioUpload,
   deleteMeeting,
   dispatchMeetingBot,
   fetchMeetings,
@@ -36,6 +41,7 @@ import {
   type PlaybookItem,
   reprocessMeeting,
   type ReprocessMeetingResponse,
+  requestAudioUploadUrl,
   requestUploadUrl,
   uploadVideoToS3,
 } from '../services/api';
@@ -50,12 +56,39 @@ import {
 } from '../utils/meetingLabels';
 
 type StatusFilter = 'ALL' | 'COMPLETED' | 'PROCESSING';
-type CaptureModalTab = 'BOT' | 'UPLOAD' | 'LINK';
+type CaptureModalTab = 'AUDIO' | 'UPLOAD' | 'LINK' | 'BOT';
+
+const VERBAL_CONSENT_SCRIPT =
+  'Estou gravando esta conversa para registrar nossos combinados e próximos passos, tudo bem?';
+
+function inferAudioMimeType(file: File): string {
+  const raw = (file.type || '').split(';')[0].trim().toLowerCase();
+  if (raw && raw.startsWith('audio/')) return raw;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.opus')) return 'audio/opus';
+  if (lower.endsWith('.m4a')) return 'audio/mp4';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.webm')) return 'audio/webm';
+  return 'audio/mpeg';
+}
 
 const SOURCE_BADGE_META: Record<
   MeetingSource,
   { label: string; badgeClass: string }
 > = {
+  AUDIO_UPLOAD: {
+    label: 'Áudio Direto',
+    badgeClass: 'bg-teal-50 text-teal-700 ring-teal-600/20',
+  },
+  WHATSAPP_AUDIO: {
+    label: 'Áudio WhatsApp',
+    badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  },
+  PHONE_CALL_AUDIO: {
+    label: 'Ligação',
+    badgeClass: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  },
   BOT_MEET: {
     label: 'Google Meet',
     badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
@@ -73,7 +106,7 @@ const SOURCE_BADGE_META: Record<
     badgeClass: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
   },
   MANUAL_UPLOAD: {
-    label: 'Upload MP4',
+    label: 'Vídeo MP4',
     badgeClass: 'bg-slate-100 text-slate-600 ring-slate-500/15',
   },
 };
@@ -126,9 +159,13 @@ export function MeetingsListPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
-  // Modal Dual-Mode (+ Nova Reunião: Bot Automático, Upload Manual MP4, Link MP4)
+  // Modal Áudio-First (+ Nova Reunião: Áudio/WhatsApp/Ligação [padrão], Vídeo MP4, Link MP4, Bot)
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeModalTab, setActiveModalTab] = useState<CaptureModalTab>('BOT');
+  const [activeModalTab, setActiveModalTab] = useState<CaptureModalTab>('AUDIO');
+  const [audioSource, setAudioSource] = useState<
+    'PHONE_CALL_AUDIO' | 'WHATSAPP_AUDIO' | 'AUDIO_UPLOAD'
+  >('PHONE_CALL_AUDIO');
+  const [consentScriptCopied, setConsentScriptCopied] = useState(false);
   const [title, setTitle] = useState('');
   const [botMeetingUrl, setBotMeetingUrl] = useState('');
   const [externalRecordingUrl, setExternalRecordingUrl] = useState('');
@@ -292,7 +329,7 @@ export function MeetingsListPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isModalOpen, closeModal]);
 
-  const openUploadModal = (initialTab: CaptureModalTab = 'BOT') => {
+  const openUploadModal = (initialTab: CaptureModalTab = 'AUDIO') => {
     const defaultPb = playbooks.find((pb) => pb.isDefault);
     setActiveModalTab(initialTab);
     setSelectedPlaybookId(defaultPb ? defaultPb.id : '');
@@ -350,6 +387,65 @@ export function MeetingsListPage() {
       setUploadError(
         'Confirme que os participantes foram avisados sobre a gravação desta reunião (LGPD).',
       );
+      return;
+    }
+
+    if (activeModalTab === 'AUDIO') {
+      const trimmedTitle = title.trim();
+      let valid = true;
+      if (!trimmedTitle || trimmedTitle.length > 200) {
+        setTitleError('Informe um título com até 200 caracteres.');
+        valid = false;
+      }
+      if (!selectedFile) {
+        setFileError(
+          'Selecione um arquivo de áudio (.mp3, .m4a, .ogg, .opus, .wav ou .webm).',
+        );
+        valid = false;
+      } else if (selectedFile.size > 200 * 1024 * 1024) {
+        setFileError('O arquivo de áudio ultrapassa o limite de 200 MB.');
+        valid = false;
+      }
+      if (!valid || !selectedFile) return;
+
+      setIsUploading(true);
+      try {
+        setUploadStep('Gerando URL segura Áudio-First...');
+        const mimeType = inferAudioMimeType(selectedFile);
+        const { meetingId, uploadUrl, contentType, requiredHeaders } =
+          await requestAudioUploadUrl({
+            title: trimmedTitle,
+            fileSize: selectedFile.size,
+            contentType: mimeType,
+            source: audioSource,
+            recordingConsentConfirmed: true,
+            ...(selectedPlaybookId ? { playbookId: selectedPlaybookId } : {}),
+          });
+
+        setUploadStep('Enviando áudio diretamente para o Amazon S3...');
+        await uploadVideoToS3(
+          uploadUrl,
+          selectedFile,
+          contentType,
+          requiredHeaders,
+        );
+
+        setUploadStep('Disparando transcrição diarizada (bypass FFmpeg)...');
+        await confirmAudioUpload(meetingId);
+
+        setIsModalOpen(false);
+        setIsUploading(false);
+        setUploadStep(null);
+        navigate(`/meetings/${meetingId}`);
+      } catch (err) {
+        setUploadError(
+          err instanceof Error
+            ? err.message
+            : 'Erro inesperado ao enviar o áudio.',
+        );
+        setIsUploading(false);
+        setUploadStep(null);
+      }
       return;
     }
 
@@ -579,7 +675,7 @@ export function MeetingsListPage() {
 
         <button
           type="button"
-          onClick={() => openUploadModal('BOT')}
+          onClick={() => openUploadModal('AUDIO')}
           className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(15,23,42,0.16)] transition hover:bg-slate-800"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -1076,18 +1172,24 @@ export function MeetingsListPage() {
               </button>
             </div>
 
-            {/* Abas Dual-Mode */}
+            {/* Abas Áudio-First (+ Nova Reunião) */}
             <div
               role="tablist"
               aria-label="Modo de captura da reunião"
-              className="mb-5 grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1"
+              className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:grid-cols-4"
             >
               {(
                 [
-                  { id: 'BOT', label: 'Bot na Reunião', icon: Bot },
-                  { id: 'UPLOAD', label: 'Upload MP4', icon: UploadCloud },
+                  { id: 'AUDIO', label: 'Áudio / WhatsApp', icon: Mic, badge: 'Rec.' },
+                  { id: 'UPLOAD', label: 'Vídeo MP4', icon: UploadCloud },
                   { id: 'LINK', label: 'Link MP4', icon: Link2 },
-                ] as const
+                  { id: 'BOT', label: 'Bot', icon: Bot, badge: 'Opcional' },
+                ] as Array<{
+                  id: CaptureModalTab;
+                  label: string;
+                  icon: typeof Mic;
+                  badge?: string;
+                }>
               ).map((tab) => {
                 const TabIcon = tab.icon;
                 const active = activeModalTab === tab.id;
@@ -1100,18 +1202,30 @@ export function MeetingsListPage() {
                     disabled={isUploading}
                     onClick={() => {
                       setActiveModalTab(tab.id);
+                      setSelectedFile(null);
                       setUploadError(null);
                       setTitleError(null);
                       setFileError(null);
                     }}
-                    className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                    className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11.5px] font-semibold transition ${
                       active
                         ? 'bg-slate-950 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-950'
                     }`}
                   >
-                    <TabIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                    {tab.label}
+                    <TabIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{tab.label}</span>
+                    {tab.badge && (
+                      <span
+                        className={`hidden rounded px-1 py-0.2 text-[9px] font-bold sm:inline ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-indigo-100 text-indigo-700'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1122,6 +1236,45 @@ export function MeetingsListPage() {
               noValidate
               className="space-y-4"
             >
+              {activeModalTab === 'AUDIO' && (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-indigo-950">
+                    <strong>Áudio-First (Recomendado):</strong> Mais rápido, sem
+                    robô na sala e compatível com ligações e áudios do WhatsApp
+                    (.mp3, .m4a, .ogg, .opus, .wav).
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-slate-700">
+                      Origem da gravação
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'PHONE_CALL_AUDIO', label: 'Ligação Gravada' },
+                          { id: 'WHATSAPP_AUDIO', label: 'Áudio WhatsApp' },
+                          { id: 'AUDIO_UPLOAD', label: 'Reunião Sem Bot' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isUploading}
+                          onClick={() => setAudioSource(opt.id)}
+                          className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                            audioSource === opt.id
+                              ? 'border-slate-950 bg-slate-950 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {activeModalTab === 'BOT' && (
                 <div>
                   <label
@@ -1230,6 +1383,56 @@ export function MeetingsListPage() {
                 </p>
               </div>
 
+              {activeModalTab === 'AUDIO' && (
+                <div>
+                  <span className="block text-sm font-medium text-slate-700">
+                    Arquivo de Áudio (.mp3, .m4a, .ogg, .opus, .wav)
+                  </span>
+                  <label
+                    htmlFor="meeting-audio"
+                    className="mt-1.5 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center transition focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/20 hover:border-indigo-400 hover:bg-indigo-50/40"
+                  >
+                    <FileAudio
+                      className="h-7 w-7 text-indigo-600"
+                      aria-hidden="true"
+                    />
+                    <span className="mt-2 text-sm font-medium text-slate-700">
+                      {selectedFile
+                        ? selectedFile.name
+                        : 'Clique para selecionar o arquivo de áudio'}
+                    </span>
+                    {selectedFile ? (
+                      <span className="mt-1 font-mono text-xs tabular-nums text-slate-600">
+                        {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 text-xs text-slate-500">
+                        Até 200 MB · Processamento direto sem FFmpeg
+                      </span>
+                    )}
+                    <input
+                      id="meeting-audio"
+                      type="file"
+                      accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.webm"
+                      disabled={isUploading}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        setSelectedFile(f);
+                        if (f && !title.trim()) {
+                          setTitle(f.name.replace(/\.[^.]+$/, ''));
+                        }
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  {fileError && (
+                    <p className="mt-1.5 text-xs font-medium text-rose-700">
+                      {fileError}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {activeModalTab === 'UPLOAD' && (
                 <div>
                   <span className="block text-sm font-medium text-slate-700">
@@ -1276,6 +1479,44 @@ export function MeetingsListPage() {
                       {fileError}
                     </p>
                   )}
+                </div>
+              )}
+
+              {activeModalTab === 'AUDIO' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs text-slate-700">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      Script de aviso verbal (Sem Bot · LGPD)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (navigator.clipboard && window.isSecureContext) {
+                          void navigator.clipboard
+                            .writeText(VERBAL_CONSENT_SCRIPT)
+                            .then(() => {
+                              setConsentScriptCopied(true);
+                              window.setTimeout(
+                                () => setConsentScriptCopied(false),
+                                2000,
+                              );
+                            })
+                            .catch(() => undefined);
+                        }
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline"
+                    >
+                      {consentScriptCopied ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {consentScriptCopied ? 'Copiado' : 'Copiar script'}
+                    </button>
+                  </div>
+                  <p className="mt-1 italic text-slate-600">
+                    “{VERBAL_CONSENT_SCRIPT}”
+                  </p>
                 </div>
               )}
 
