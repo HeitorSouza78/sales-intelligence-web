@@ -17,6 +17,7 @@ import {
   deleteWebhook,
   disconnectCalendar,
   dispatchMeetingBot,
+  fetchAccounts,
   fetchActions,
   fetchBillingStatus,
   fetchCalendarAuthUrl,
@@ -30,11 +31,14 @@ import {
   fetchPlaybooks,
   fetchRoleplayScenarios,
   fetchRoleplaySessions,
+  fetchSlaOverview,
   fetchWebhookDeliveries,
   fetchWebhooks,
   finishRoleplaySession,
   generateFollowUpEmail,
+  generatePreCallBriefing,
   importMeetingFromUrl,
+  linkMeetingAccount,
   loginUser,
   logoutUser,
   PlanLimitError,
@@ -1230,5 +1234,78 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     const confirmed = await confirmAudioUpload('m-audio-1');
     expect(confirmed.dispatched).toBe(true);
     expect(confirmed.messageId).toBe('sqs-123');
+  });
+
+  it('fetchAccounts, generatePreCallBriefing, fetchSlaOverview e linkMeetingAccount funcionam (Fase 17)', async () => {
+    setAccessToken('access-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse([
+        {
+          id: 'acc-1',
+          name: 'TechNova Logística',
+          domain: 'technova.com.br',
+          primaryContactEmail: 'roberto@technova.com.br',
+          crmDealId: null,
+          crmDealTitle: null,
+          lastMeetingAt: null,
+          meetingsCount: 1,
+          verifiedPromisesCount: 2,
+          briefingsCount: 1,
+          lastDealStatus: 'HOT',
+          createdAt: '2026-12-15T10:00:00Z',
+          updatedAt: '2026-12-15T10:00:00Z',
+        },
+      ]),
+    );
+    const accounts = await fetchAccounts('TechNova');
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].name).toBe('TechNova Logística');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'br-1',
+        organizationId: 'org-1',
+        prospectAccountId: 'acc-1',
+        userId: 'u-1',
+        calendarEventId: null,
+        scheduledFor: null,
+        summary: {
+          headline: 'Briefing TechNova',
+          accountContext: '1 call',
+          verifiedPromises: [],
+          openObjections: [],
+          pendingActions: [],
+          semanticHighlights: [],
+          suggestedQuestions: ['Pergunta 1'],
+          watchOuts: ['Alerta 1'],
+        },
+        dispatchedAt: null,
+        createdAt: '2026-12-15T10:05:00Z',
+      }),
+    );
+    const briefing = await generatePreCallBriefing({
+      prospectAccountId: 'acc-1',
+    });
+    expect(briefing.summary.headline).toBe('Briefing TechNova');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        northStarPct: 80,
+        totalEvaluated: 5,
+        metCount: 4,
+        atRiskCount: 1,
+        breachedCount: 0,
+        pendingAlerts: [],
+      }),
+    );
+    const sla = await fetchSlaOverview();
+    expect(sla.northStarPct).toBe(80);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ meetingId: 'm-1', prospectAccountId: 'acc-1' }),
+    );
+    const linked = await linkMeetingAccount('m-1', 'acc-1');
+    expect(linked.prospectAccountId).toBe('acc-1');
   });
 });

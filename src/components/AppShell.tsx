@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
   BarChart3,
+  Building2,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -70,6 +71,7 @@ export function AppShell() {
   const isCoachingRoute = pathname.startsWith('/coaching');
   const isRoleplayRoute = pathname.startsWith('/roleplay');
   const isActionsRoute = pathname.startsWith('/actions');
+  const isAccountsRoute = pathname.startsWith('/accounts');
   const isBillingRoute = pathname.startsWith('/billing');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
 
@@ -91,13 +93,19 @@ export function AppShell() {
     end: boolean;
     badge?: number;
   }> = [
-    { to: '/', label: 'Reuniões', icon: Video, end: true },
+    { to: '/', label: 'Reuniões & SLA', icon: Video, end: true },
     {
       to: '/actions',
       label: 'Ações & CRM',
       icon: ClipboardList,
       end: false,
       badge: pendingActionsCount > 0 ? pendingActionsCount : undefined,
+    },
+    {
+      to: '/accounts',
+      label: 'Contas & Briefings',
+      icon: Building2,
+      end: false,
     },
     { to: '/roleplay', label: 'Roleplay IA', icon: Swords, end: false },
     ...(isManager
@@ -114,6 +122,16 @@ export function AppShell() {
             icon: ClipboardCheck,
             end: false,
           },
+        ]
+      : []),
+    {
+      to: '/integrations',
+      label: 'Integrações',
+      icon: Webhook,
+      end: false,
+    },
+    ...(isManager
+      ? [
           { to: '/team', label: 'Equipe', icon: Users, end: false },
           {
             to: '/billing',
@@ -123,12 +141,6 @@ export function AppShell() {
           },
         ]
       : []),
-    {
-      to: '/integrations',
-      label: 'Integrações',
-      icon: Webhook,
-      end: false,
-    },
   ];
 
   const handleLogout = async () => {
@@ -313,6 +325,10 @@ export function AppShell() {
             ) : isActionsRoute ? (
               <span className="font-semibold text-slate-900">
                 Ações &amp; CRM
+              </span>
+            ) : isAccountsRoute ? (
+              <span className="font-semibold text-slate-900">
+                Contas &amp; Briefings
               </span>
             ) : isRoleplayRoute ? (
               <span className="font-semibold text-slate-900">Roleplay IA</span>

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
+import { SlaRoutineCard } from '../components/SlaRoutineCard';
 import { useAuth } from '../hooks/useAuth';
 import {
   type BotStatus,
@@ -682,6 +683,9 @@ export function MeetingsListPage() {
           Nova Reunião
         </button>
       </header>
+
+      {/* Card de Rotina Diária / SLA de Próximo Passo (< 1h) */}
+      <SlaRoutineCard />
 
       {/* Cards de KPI */}
       <section

@@ -4,6 +4,7 @@ import {
   AlertCircle,
   AlertTriangle,
   BarChart3,
+  Building2,
   Calendar,
   Check,
   CheckCircle2,
@@ -59,13 +60,16 @@ import {
   type AiTelemetry,
   deleteMeeting,
   extractTypeFromNotes,
+  fetchAccounts,
   fetchMeetingById,
   type FollowUpEmailStored,
   type FollowUpTone,
   generateFollowUpEmail,
+  linkMeetingAccount,
   type MediaType,
   type MeetingPlaybookSummary,
   type MeetingSource,
+  type ProspectAccountItem,
 } from '../services/api';
 import {
   ACTION_ITEM_TYPE_LABELS,
@@ -242,6 +246,10 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const [videoUrl, setVideoUrl] = useState('');
   const [mediaType, setMediaType] = useState<MediaType>('VIDEO');
   const [meetingSource, setMeetingSource] = useState<MeetingSource | null>(null);
+  const [isDemoMeeting, setIsDemoMeeting] = useState(false);
+  const [linkedAccountId, setLinkedAccountId] = useState<string>('');
+  const [accountsList, setAccountsList] = useState<ProspectAccountItem[]>([]);
+  const [isLinkingAccount, setIsLinkingAccount] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [status, setStatus] = useState<MeetingStatus>('PENDING');
@@ -334,6 +342,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         setVideoUrl(data.mediaUrl || data.videoUrl);
         setMediaType(data.mediaType ?? 'VIDEO');
         setMeetingSource(data.source ?? null);
+        setIsDemoMeeting(Boolean(data.isDemo));
+        setLinkedAccountId(data.prospectAccountId ?? '');
         setStatus(data.status);
         setComplianceScore(data.complianceScore?.score ?? null);
         setNotes(data.complianceScore?.notes ?? null);
@@ -368,6 +378,30 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       active = false;
     };
   }, [meetingId]);
+
+  useEffect(() => {
+    let active = true;
+    fetchAccounts()
+      .then((list) => {
+        if (active) setAccountsList(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLinkAccountChange = async (nextAccountId: string) => {
+    setIsLinkingAccount(true);
+    try {
+      await linkMeetingAccount(meetingId, nextAccountId || null);
+      setLinkedAccountId(nextAccountId);
+    } catch {
+      // ignora erro transitório
+    } finally {
+      setIsLinkingAccount(false);
+    }
+  };
 
   const { isConnected, connectionError } = useMeetingSocket({
     meetingId,
@@ -619,6 +653,45 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                     <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     {playbook.methodology} · {playbook.name}
                   </span>
+                )}
+                {isDemoMeeting && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-600/20">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Demo Pré-Carregada
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs">
+                  <Building2
+                    className="h-3.5 w-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <select
+                    aria-label="Vincular conta comercial"
+                    disabled={isLinkingAccount}
+                    value={linkedAccountId}
+                    onChange={(e) =>
+                      void handleLinkAccountChange(e.target.value)
+                    }
+                    className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none"
+                  >
+                    <option value="">Sem conta vinculada</option>
+                    {accountsList.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {linkedAccountId && (
+                  <Link
+                    to={`/accounts/${linkedAccountId}`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                  >
+                    Ver Briefing da Conta
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </Link>
                 )}
               </div>
               {createdAt && (

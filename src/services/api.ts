@@ -174,6 +174,9 @@ export interface MeetingListItem {
   status: MeetingStatus;
   source?: MeetingSource;
   mediaType?: MediaType;
+  isDemo?: boolean;
+  prospectAccountId?: string | null;
+  prospectAccount?: { id: string; name: string; domain: string | null } | null;
   botStatus?: BotStatus | null;
   scheduledAt?: string;
   createdAt: string;
@@ -433,6 +436,10 @@ export interface MeetingDetailResponse {
   aiTelemetry?: AiTelemetry | null;
   recordingConsentConfirmed?: boolean;
   recordingConsentConfirmedAt?: string | null;
+  isDemo?: boolean;
+  analyzedAt?: string | null;
+  prospectAccountId?: string | null;
+  prospectAccount?: { id: string; name: string; domain: string | null } | null;
   createdAt: string;
   updatedAt: string;
   complianceScore: {
@@ -2451,5 +2458,256 @@ export async function submitPublicApprovalLink(
     approvedCount: number;
     rejectedCount: number;
     remainingPending: number;
+  }>;
+}
+
+// ─── Fase 17: Contas (ProspectAccount), Briefings Pré-Call & SLA ────────────
+
+export interface ProspectAccountItem {
+  id: string;
+  name: string;
+  domain: string | null;
+  primaryContactEmail: string | null;
+  crmDealId: string | null;
+  crmDealTitle: string | null;
+  lastMeetingAt: string | null;
+  meetingsCount: number;
+  verifiedPromisesCount: number;
+  briefingsCount: number;
+  lastDealStatus: 'HOT' | 'WARM' | 'AT_RISK' | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PreCallBriefingSummary {
+  headline: string;
+  accountContext: string;
+  verifiedPromises: Array<{
+    text: string;
+    verbatimQuote?: string;
+    meetingId: string;
+    meetingDate: string;
+    timestampSeconds?: number;
+  }>;
+  openObjections: Array<{
+    text: string;
+    severity?: string;
+    meetingId: string;
+  }>;
+  pendingActions: Array<{
+    id: string;
+    title: string;
+    status: string;
+  }>;
+  semanticHighlights: Array<{
+    content: string;
+    meetingId: string;
+    startSeconds: number;
+  }>;
+  suggestedQuestions: string[];
+  watchOuts: string[];
+}
+
+export interface PreCallBriefingItem {
+  id: string;
+  organizationId: string;
+  prospectAccountId: string;
+  userId: string;
+  calendarEventId: string | null;
+  scheduledFor: string | null;
+  summary: PreCallBriefingSummary;
+  dispatchedAt: string | null;
+  createdAt: string;
+  prospectAccount?: { id: string; name: string; domain: string | null };
+}
+
+export interface ProspectAccountDossier {
+  account: {
+    id: string;
+    name: string;
+    domain: string | null;
+    primaryContactEmail: string | null;
+    crmDealId: string | null;
+    crmDealTitle: string | null;
+    lastMeetingAt: string | null;
+  };
+  meetings: Array<{
+    id: string;
+    title: string;
+    status: MeetingStatus;
+    isDemo: boolean;
+    scheduledAt: string;
+    complianceScore: number | null;
+    dealHealth: DealHealth | null;
+  }>;
+  verifiedPromises: Array<{
+    text: string;
+    verbatimQuote?: string;
+    category?: string;
+    riskLevel?: string;
+    meetingId: string;
+    meetingTitle: string;
+    meetingDate: string;
+    timestampSeconds?: number;
+  }>;
+  openObjections: Array<{
+    text: string;
+    category?: string;
+    severity?: string;
+    meetingId: string;
+    meetingTitle: string;
+    timestampSeconds?: number;
+  }>;
+  pendingActions: Array<{
+    id: string;
+    title: string;
+    status: string;
+    type: string;
+    meetingId: string;
+  }>;
+  briefings: PreCallBriefingItem[];
+}
+
+export interface SlaPendingAlert {
+  meetingId: string;
+  title: string;
+  sellerName: string;
+  prospectAccountName: string | null;
+  analyzedAt: string;
+  minutesSinceAnalysis: number;
+  slaStatus: 'AT_RISK' | 'BREACHED';
+  missingNextStep: boolean;
+  missingApproval: boolean;
+  pendingActionsCount: number;
+}
+
+export interface SlaOverviewResponse {
+  northStarPct: number;
+  totalEvaluated: number;
+  metCount: number;
+  atRiskCount: number;
+  breachedCount: number;
+  pendingAlerts: SlaPendingAlert[];
+  bySeller?: Array<{
+    userId: string;
+    sellerName: string;
+    total: number;
+    met: number;
+    breached: number;
+    northStarPct: number;
+  }>;
+}
+
+export async function fetchAccounts(q?: string): Promise<ProspectAccountItem[]> {
+  const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+  const res = await authFetch(`/accounts${qs}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar as contas comerciais.');
+  }
+  return res.json() as Promise<ProspectAccountItem[]>;
+}
+
+export async function createAccount(input: {
+  name: string;
+  domain?: string;
+  primaryContactEmail?: string;
+  crmDealTitle?: string;
+}): Promise<ProspectAccountItem> {
+  const res = await authFetch('/accounts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Não foi possível criar a conta.'),
+    );
+  }
+  return res.json() as Promise<ProspectAccountItem>;
+}
+
+export async function fetchAccountDossier(
+  accountId: string,
+): Promise<ProspectAccountDossier> {
+  const res = await authFetch(`/accounts/${encodeURIComponent(accountId)}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o dossiê da conta.');
+  }
+  return res.json() as Promise<ProspectAccountDossier>;
+}
+
+export async function linkMeetingAccount(
+  meetingId: string,
+  prospectAccountId: string | null,
+): Promise<{ meetingId: string; prospectAccountId: string | null }> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/account`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prospectAccountId }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível vincular a conta à reunião.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    meetingId: string;
+    prospectAccountId: string | null;
+  }>;
+}
+
+export async function generatePreCallBriefing(input: {
+  prospectAccountId: string;
+  focusTopic?: string;
+  scheduledFor?: string;
+}): Promise<PreCallBriefingItem> {
+  const res = await authFetch('/briefings/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar o Briefing Pré-Call.',
+      ),
+    );
+  }
+  return res.json() as Promise<PreCallBriefingItem>;
+}
+
+export async function fetchSlaOverview(): Promise<SlaOverviewResponse> {
+  const res = await authFetch('/meetings/sla-overview');
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os indicadores de SLA.');
+  }
+  return res.json() as Promise<SlaOverviewResponse>;
+}
+
+export async function seedDemoMeeting(): Promise<{
+  alreadyExisted: boolean;
+  meetingId: string;
+  prospectAccountId: string | null;
+}> {
+  const res = await authFetch('/meetings/seed-demo', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar a conta e reunião de demonstração.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    alreadyExisted: boolean;
+    meetingId: string;
+    prospectAccountId: string | null;
   }>;
 }
