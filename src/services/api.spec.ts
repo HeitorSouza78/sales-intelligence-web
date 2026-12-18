@@ -27,6 +27,8 @@ import {
   fetchCases,
   fetchCoachingOverview,
   fetchCrmConnection,
+  fetchLatestCaseAnalysis,
+  fetchLegalTheses,
   fetchMeetingById,
   fetchMeetings,
   fetchOrganization,
@@ -39,6 +41,7 @@ import {
   fetchWebhooks,
   finishRoleplaySession,
   formatCnj,
+  formatForensicCitation,
   generateFollowUpEmail,
   generatePreCallBriefing,
   importMeetingFromUrl,
@@ -56,8 +59,10 @@ import {
   requestCaseDocumentUploadUrl,
   requestUploadUrl,
   retryWebhookDelivery,
+  reviewCaseAnalysisFinding,
   reviewMeetingCitation,
   revokeOrganizationInvite,
+  runCaseAnalysis,
   sendRoleplayMessage,
   syncCalendar,
   testWebhook,
@@ -1496,5 +1501,84 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     expect(String(fetchMock.mock.calls[2]?.[0])).toContain(
       '/meetings/m-1/citations/review',
     );
+  });
+
+  it('Fase 3 Jurídico: teses, análise cruzada multi-vídeo, revisão de achado e formatForensicCitation', async () => {
+    setAccessToken('access-legal-f3');
+
+    const unverifiedCit = formatForensicCitation({
+      verbatimQuote: 'Trabalhava sem ponto.',
+      speakerKey: 'Speaker 1',
+      speakerName: 'João Silva',
+      speakerRole: 'PREPOSTO_REU',
+      hearingLabel: 'Audiência 1',
+      startSeconds: 65,
+      endSeconds: 72,
+    });
+    expect(unverifiedCit).toContain('[REVISAR ÁUDIO]');
+    expect(unverifiedCit).toContain('[01:05 – 01:12]');
+
+    const verifiedCit = formatForensicCitation(
+      {
+        verbatimQuote: 'Trabalhava sem ponto.',
+        speakerKey: 'Speaker 1',
+        speakerName: 'João Silva',
+        speakerRole: 'PREPOSTO_REU',
+        hearingLabel: 'Audiência 1',
+        startSeconds: 65,
+        endSeconds: 72,
+      },
+      { isHumanVerified: true },
+    );
+    expect(verifiedCit).not.toContain('[REVISAR ÁUDIO]');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse([
+        {
+          key: 'TRAB_HORAS_EXTRAS',
+          title: 'Horas Extras & Intervalo Intrajornada',
+          area: 'TRABALHISTA',
+          summary: 'Jornada',
+          criteria: ['Controle de jornada'],
+        },
+      ]),
+    );
+    const theses = await fetchLegalTheses('TRABALHISTA');
+    expect(theses).toHaveLength(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/cases/theses?area=TRABALHISTA',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ id: 'an-1', status: 'COMPLETED', result: null }, 201),
+    );
+    const analysis = await runCaseAnalysis('case-1', {
+      thesisKeys: ['TRAB_HORAS_EXTRAS'],
+    });
+    expect(analysis.id).toBe('an-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ id: 'an-1', status: 'COMPLETED', result: null }),
+    );
+    const latest = await fetchLatestCaseAnalysis('case-1');
+    expect(latest?.id).toBe('an-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        analysisId: 'an-1',
+        findingId: 'doc_1',
+        review: {
+          verified: true,
+          reviewedByUserId: 'u-1',
+          reviewedByName: 'Dr. Sócio',
+          reviewedAt: '2026-12-18T12:30:00Z',
+        },
+        findingReviews: {},
+      }),
+    );
+    const rev = await reviewCaseAnalysisFinding('case-1', 'an-1', 'doc_1', {
+      verified: true,
+    });
+    expect(rev.review.verified).toBe(true);
   });
 });

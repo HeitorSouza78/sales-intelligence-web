@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Edit3,
@@ -28,6 +28,7 @@ interface ForensicTranscriptPanelProps {
   speakerLabels: SpeakerLabelsMap | null;
   caseArea?: LegalArea | string | null;
   currentTime: number;
+  highlightedSegmentId?: string | null;
   transcriptEditsCount: number;
   humanReviewedSegmentsCount: number;
   onSeek: (seconds: number) => void;
@@ -72,6 +73,7 @@ export function ForensicTranscriptPanel({
   speakerLabels,
   caseArea,
   currentTime,
+  highlightedSegmentId,
   transcriptEditsCount,
   humanReviewedSegmentsCount,
   onSeek,
@@ -86,6 +88,15 @@ export function ForensicTranscriptPanel({
   const [busySegmentId, setBusySegmentId] = useState<string | null>(null);
   const [openOriginalId, setOpenOriginalId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (!highlightedSegmentId) return;
+    const node = segmentRefs.current[highlightedSegmentId];
+    if (node && typeof node.scrollIntoView === 'function') {
+      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightedSegmentId, segments.length]);
 
   const uniqueSpeakers = useMemo(() => {
     const keys: string[] = [];
@@ -350,15 +361,24 @@ export function ForensicTranscriptPanel({
               label?.evidentiaryWeight === 'CONFESSION_CAPABLE' ||
               label?.evidentiaryWeight === 'REDUCED';
 
+            const isHighlighted =
+              Boolean(highlightedSegmentId) && highlightedSegmentId === segId;
+
             return (
               <div
                 key={segId}
+                ref={(el) => {
+                  segmentRefs.current[segId] = el;
+                }}
+                data-segment-id={segId}
                 className={`rounded-xl border p-3.5 transition ${
-                  isActive
-                    ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200'
-                    : seg.humanReviewed
-                      ? 'border-emerald-200/80 bg-emerald-50/20'
-                      : 'border-slate-200/80 bg-white hover:border-slate-300'
+                  isHighlighted
+                    ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-400/50'
+                    : isActive
+                      ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200'
+                      : seg.humanReviewed
+                        ? 'border-emerald-200/80 bg-emerald-50/20'
+                        : 'border-slate-200/80 bg-white hover:border-slate-300'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">

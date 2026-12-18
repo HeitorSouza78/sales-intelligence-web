@@ -238,9 +238,10 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const isManager = user?.role === 'MANAGER';
   const [searchParams] = useSearchParams();
   const initialTimestampParam = searchParams.get('t');
+  const initialSegmentParam = searchParams.get('seg');
   const parsedInitialSeek =
     initialTimestampParam !== null && /^\d+$/.test(initialTimestampParam)
-      ? Number(initialTimestampParam)
+      ? Math.max(0, Number(initialTimestampParam) - 2)
       : null;
 
   const mediaRef = useRef<HTMLMediaElement | null>(null);
@@ -1447,6 +1448,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                 speakerLabels={speakerLabels}
                 caseArea={legalCase?.area ?? null}
                 currentTime={currentTime}
+                highlightedSegmentId={initialSegmentParam}
                 transcriptEditsCount={transcriptEditsCount}
                 humanReviewedSegmentsCount={humanReviewedSegmentsCount}
                 onSeek={seekTo}

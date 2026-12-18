@@ -3354,3 +3354,256 @@ export async function reviewMeetingCitation(
     citationReviews: CitationReviewsMap;
   }>;
 }
+
+// ─── Fase 3: Motor Jurídico de Prova Oral (Análise Cruzada Multi-Vídeo × PDFs) ───
+
+export interface LegalThesisTemplate {
+  key: string;
+  title: string;
+  area: LegalArea;
+  summary: string;
+  criteria: string[];
+}
+
+export interface VerifiedVideoQuote {
+  anchored: boolean;
+  meetingId: string;
+  hearingLabel: string;
+  segmentIds: string[];
+  startSeconds: number;
+  endSeconds: number;
+  verbatimQuote: string;
+  speakerKey: string;
+  speakerName?: string;
+  speakerRole?: SpeakerLegalRole;
+  evidentiaryWeight: EvidentiaryWeight;
+}
+
+export interface VerifiedDocumentContradiction {
+  id: string;
+  contradictionType:
+    | 'POSSIVEL_CONFISSAO'
+    | 'CONTRADICAO_PECA'
+    | 'ADMISSAO_FAVORAVEL';
+  isPotentialConfession: boolean;
+  severity: 'ALTA' | 'MEDIA' | 'BAIXA';
+  explanation: string;
+  videoQuote: VerifiedVideoQuote;
+  documentId: string;
+  documentTitle: string;
+  docType: string;
+  documentPage: number;
+  documentExcerpt: string;
+  documentAnchored: boolean;
+  evidentiaryWarning?: string;
+}
+
+export interface VerifiedWitnessContradiction {
+  id: string;
+  topic: string;
+  severity: 'ALTA' | 'MEDIA' | 'BAIXA';
+  explanation: string;
+  statementA: VerifiedVideoQuote;
+  statementB: VerifiedVideoQuote;
+  evidentiaryWarning?: string;
+}
+
+export interface VerifiedThesisCriterionResult {
+  id: string;
+  criterion: string;
+  status: 'POSSIVEL_CONFISSAO' | 'PROVADO' | 'CONTRADITO' | 'NAO_ABORDADO';
+  summary: string;
+  evidences: VerifiedVideoQuote[];
+  evidentiaryWarning?: string;
+}
+
+export interface VerifiedThesisMatrixItem {
+  thesisKey: string;
+  thesisTitle: string;
+  criteria: VerifiedThesisCriterionResult[];
+}
+
+export interface VerifiedProceduralIncident {
+  id: string;
+  type:
+    | 'CONTRADITA'
+    | 'PROTESTO'
+    | 'INDEFERIMENTO_PERGUNTA'
+    | 'CERCEAMENTO_DEFESA'
+    | 'PELA_ORDEM'
+    | 'SUSPEICAO_IMPEDIMENTO'
+    | 'ACAREACAO'
+    | 'COMPROMISSO_LEGAL';
+  label: string;
+  meetingId: string;
+  hearingLabel: string;
+  segmentId: string;
+  startSeconds: number;
+  endSeconds: number;
+  speakerKey: string;
+  speakerName?: string;
+  speakerRole?: SpeakerLegalRole;
+  verbatimQuote: string;
+}
+
+export interface VerifiedCaseAnalysisResult {
+  executiveOverview: string;
+  documentContradictions: VerifiedDocumentContradiction[];
+  witnessContradictions: VerifiedWitnessContradiction[];
+  thesisMatrix: VerifiedThesisMatrixItem[];
+  proceduralIncidents: VerifiedProceduralIncident[];
+  stats: {
+    meetingsAnalyzed: number;
+    documentsAnalyzed: number;
+    totalAnchoredFindings: number;
+    potentialConfessionsCount: number;
+    witnessContradictionsCount: number;
+    proceduralIncidentsCount: number;
+    discardedUnanchoredCount: number;
+  };
+}
+
+export interface FindingReviewEntry {
+  verified: boolean;
+  reviewedByUserId: string;
+  reviewedByName: string;
+  reviewedAt: string;
+  note?: string;
+}
+
+export type FindingReviewsMap = Record<string, FindingReviewEntry>;
+
+export interface CaseAnalysisRecord {
+  id: string;
+  organizationId: string;
+  caseId: string;
+  createdByUserId: string;
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+  modelId: string | null;
+  selectedTheses: Array<{
+    key: string;
+    title: string;
+    area: LegalArea;
+    criteria: string[];
+  }>;
+  customPoints: string | null;
+  result: VerifiedCaseAnalysisResult | null;
+  findingReviews: FindingReviewsMap | null;
+  discardedUnanchoredCount: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  durationMs: number | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function formatSecMmSs(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatForensicCitation(
+  quote: {
+    verbatimQuote: string;
+    speakerKey: string;
+    speakerName?: string;
+    speakerRole?: SpeakerLegalRole;
+    hearingLabel: string;
+    startSeconds: number;
+    endSeconds: number;
+  },
+  options?: { isHumanVerified?: boolean },
+): string {
+  const who = quote.speakerName
+    ? `${quote.speakerName}${quote.speakerRole ? ` (${quote.speakerRole})` : ''}`
+    : quote.speakerRole || quote.speakerKey;
+  const range = `[${formatSecMmSs(quote.startSeconds)} – ${formatSecMmSs(quote.endSeconds)}]`;
+  const prefix = options?.isHumanVerified ? '' : '[REVISAR ÁUDIO] ';
+  return `${prefix}"${quote.verbatimQuote}" — ${who}, ${quote.hearingLabel} ${range}`;
+}
+
+export async function fetchLegalTheses(
+  area?: LegalArea,
+): Promise<LegalThesisTemplate[]> {
+  const qs = area ? `?area=${encodeURIComponent(area)}` : '';
+  const res = await authFetch(`/cases/theses${qs}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o catálogo de teses jurídicas.');
+  }
+  return res.json() as Promise<LegalThesisTemplate[]>;
+}
+
+export async function fetchLatestCaseAnalysis(
+  caseId: string,
+): Promise<CaseAnalysisRecord | null> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/analyses/latest`,
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar a análise probatória.');
+  }
+  const text = await res.text();
+  return text ? (JSON.parse(text) as CaseAnalysisRecord) : null;
+}
+
+export async function runCaseAnalysis(
+  caseId: string,
+  input: { thesisKeys: string[]; customPoints?: string },
+): Promise<CaseAnalysisRecord> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/analyses`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  await throwIfPlanLimitError(res);
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível executar a análise cruzada do processo.',
+      ),
+    );
+  }
+  return res.json() as Promise<CaseAnalysisRecord>;
+}
+
+export async function reviewCaseAnalysisFinding(
+  caseId: string,
+  analysisId: string,
+  findingId: string,
+  input: { verified: boolean; note?: string },
+): Promise<{
+  analysisId: string;
+  findingId: string;
+  review: FindingReviewEntry;
+  findingReviews: FindingReviewsMap;
+}> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/analyses/${encodeURIComponent(analysisId)}/findings/${encodeURIComponent(findingId)}/review`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível registrar a conferência do achado.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    analysisId: string;
+    findingId: string;
+    review: FindingReviewEntry;
+    findingReviews: FindingReviewsMap;
+  }>;
+}

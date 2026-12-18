@@ -13,6 +13,7 @@ import {
   Loader2,
   Lock,
   Mic,
+  Scale,
   Shield,
   Trash2,
   UploadCloud,
@@ -45,8 +46,9 @@ import {
   updateCase,
   uploadVideoToS3,
 } from '../services/api';
+import { CaseAnalysisTab } from '../components/CaseAnalysisTab';
 
-type DossierTab = 'HEARINGS' | 'DOCUMENTS' | 'SECURITY';
+type DossierTab = 'HEARINGS' | 'DOCUMENTS' | 'ANALYSIS' | 'SECURITY';
 
 const DOC_TYPE_LABELS: Record<CaseDocumentType, string> = {
   PETICAO_INICIAL: 'Petição Inicial',
@@ -559,6 +561,11 @@ export function CaseDetailPage() {
               icon: FileText,
             },
             {
+              id: 'ANALYSIS',
+              label: 'Análise Probatória',
+              icon: Scale,
+            },
+            {
               id: 'SECURITY',
               label: 'Acesso & Auditoria',
               icon: Shield,
@@ -584,6 +591,14 @@ export function CaseDetailPage() {
           );
         })}
       </div>
+
+      {/* ABA 3 — Análise Probatória (Fase 3) */}
+      {activeTab === 'ANALYSIS' && (
+        <CaseAnalysisTab
+          caseDetail={caseDetail}
+          onAnalysisCompleted={() => void loadSecurityData()}
+        />
+      )}
 
       {/* ABA 1 — Audiências (Vídeos & Áudios) */}
       {activeTab === 'HEARINGS' && (
