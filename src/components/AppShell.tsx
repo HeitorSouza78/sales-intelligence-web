@@ -2,25 +2,20 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   AlertTriangle,
-  BarChart3,
-  Building2,
   ChevronRight,
-  ClipboardCheck,
-  ClipboardList,
   CreditCard,
   Crown,
   LogOut,
   Menu,
-  Swords,
+  Mic,
+  Scale,
   Users,
   Video,
-  Webhook,
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import {
   type BillingStatusResponse,
-  fetchActions,
   fetchBillingStatus,
 } from '../services/api';
 import { BrandLogo } from './BrandLogo';
@@ -39,7 +34,6 @@ export function AppShell() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [billingStatus, setBillingStatus] =
     useState<BillingStatusResponse | null>(null);
-  const [pendingActionsCount, setPendingActionsCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -50,30 +44,20 @@ export function AppShell() {
       .catch(() => {
         // Indicador de billing é complementar e não bloqueia a navegação
       });
-    fetchActions({ status: 'PROPOSED', limit: 1 })
-      .then((res) => {
-        if (active) setPendingActionsCount(res.summary.proposedCount);
-      })
-      .catch(() => {
-        // Badge de ações pendentes é complementar
-      });
     return () => {
       active = false;
     };
   }, [pathname]);
 
   const isManager = user?.role === 'MANAGER';
-  const organizationName = user?.organization?.name || 'Workspace Comercial';
+  const organizationName = user?.organization?.name || 'Escritório Jurídico';
 
-  const isIntegrationsRoute = pathname.startsWith('/integrations');
   const isTeamRoute = pathname.startsWith('/team');
-  const isPlaybooksRoute = pathname.startsWith('/playbooks');
-  const isCoachingRoute = pathname.startsWith('/coaching');
-  const isRoleplayRoute = pathname.startsWith('/roleplay');
-  const isActionsRoute = pathname.startsWith('/actions');
-  const isAccountsRoute = pathname.startsWith('/accounts');
   const isBillingRoute = pathname.startsWith('/billing');
+  const isShareAudioRoute = pathname.startsWith('/share-audio');
   const isMeetingDetailRoute = pathname.startsWith('/meetings/');
+  const isMeetingsListRoute = pathname === '/meetings';
+  const isCaseDetailRoute = pathname.startsWith('/cases/');
 
   const highUsageAlert =
     billingStatus !== null &&
@@ -89,45 +73,15 @@ export function AppShell() {
   const navItems: Array<{
     to: string;
     label: string;
-    icon: typeof Video;
+    icon: typeof Scale;
     end: boolean;
-    badge?: number;
   }> = [
-    { to: '/', label: 'Reuniões & SLA', icon: Video, end: true },
+    { to: '/cases', label: 'Processos', icon: Scale, end: false },
+    { to: '/meetings', label: 'Todas as Audiências', icon: Video, end: false },
     {
-      to: '/actions',
-      label: 'Ações & CRM',
-      icon: ClipboardList,
-      end: false,
-      badge: pendingActionsCount > 0 ? pendingActionsCount : undefined,
-    },
-    {
-      to: '/accounts',
-      label: 'Contas & Briefings',
-      icon: Building2,
-      end: false,
-    },
-    { to: '/roleplay', label: 'Roleplay IA', icon: Swords, end: false },
-    ...(isManager
-      ? [
-          {
-            to: '/coaching',
-            label: 'Coaching',
-            icon: BarChart3,
-            end: false,
-          },
-          {
-            to: '/playbooks',
-            label: 'Playbooks',
-            icon: ClipboardCheck,
-            end: false,
-          },
-        ]
-      : []),
-    {
-      to: '/integrations',
-      label: 'Integrações',
-      icon: Webhook,
+      to: '/share-audio',
+      label: 'Upload Rápido (Áudio)',
+      icon: Mic,
       end: false,
     },
     ...(isManager
@@ -211,11 +165,6 @@ export function AppShell() {
                       aria-hidden="true"
                     />
                     <span className="flex-1 truncate">{item.label}</span>
-                    {item.badge !== undefined && (
-                      <span className="rounded-full bg-indigo-500/25 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-indigo-200 ring-1 ring-inset ring-indigo-400/30">
-                        {item.badge}
-                      </span>
-                    )}
                   </>
                 )}
               </NavLink>
@@ -250,7 +199,9 @@ export function AppShell() {
                 Plano {user.plan}
               </span>
               <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] font-medium text-zinc-300 ring-1 ring-inset ring-white/10">
-                {user.role === 'MANAGER' ? 'Gestor' : 'Vendedor'}
+                {user.role === 'MANAGER'
+                  ? 'Sócio / Admin'
+                  : 'Advogado / Estagiário'}
               </span>
             </div>
           </div>
@@ -316,32 +267,35 @@ export function AppShell() {
               className="h-3.5 w-3.5 text-slate-400"
               aria-hidden="true"
             />
-            {isIntegrationsRoute ? (
-              <span className="font-semibold text-slate-900">Integrações</span>
-            ) : isBillingRoute ? (
+            {isBillingRoute ? (
               <span className="font-semibold text-slate-900">
                 Plano &amp; Consumo
               </span>
-            ) : isActionsRoute ? (
-              <span className="font-semibold text-slate-900">
-                Ações &amp; CRM
-              </span>
-            ) : isAccountsRoute ? (
-              <span className="font-semibold text-slate-900">
-                Contas &amp; Briefings
-              </span>
-            ) : isRoleplayRoute ? (
-              <span className="font-semibold text-slate-900">Roleplay IA</span>
-            ) : isCoachingRoute ? (
-              <span className="font-semibold text-slate-900">Coaching</span>
-            ) : isPlaybooksRoute ? (
-              <span className="font-semibold text-slate-900">Playbooks</span>
             ) : isTeamRoute ? (
               <span className="font-semibold text-slate-900">Equipe</span>
+            ) : isShareAudioRoute ? (
+              <span className="font-semibold text-slate-900">
+                Upload Rápido (Áudio)
+              </span>
+            ) : isCaseDetailRoute ? (
+              <>
+                <Link to="/cases" className="transition hover:text-slate-900">
+                  Processos
+                </Link>
+                <ChevronRight
+                  className="h-3.5 w-3.5 text-slate-400"
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-slate-900">Dossiê</span>
+              </>
+            ) : isMeetingsListRoute ? (
+              <span className="font-semibold text-slate-900">
+                Todas as Audiências
+              </span>
             ) : isMeetingDetailRoute ? (
               <>
-                <Link to="/" className="transition hover:text-slate-900">
-                  Reuniões
+                <Link to="/meetings" className="transition hover:text-slate-900">
+                  Audiências
                 </Link>
                 <ChevronRight
                   className="h-3.5 w-3.5 text-slate-400"
@@ -350,7 +304,7 @@ export function AppShell() {
                 <span className="font-semibold text-slate-900">Detalhes</span>
               </>
             ) : (
-              <span className="font-semibold text-slate-900">Reuniões</span>
+              <span className="font-semibold text-slate-900">Processos</span>
             )}
           </nav>
 

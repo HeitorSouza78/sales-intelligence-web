@@ -3,9 +3,11 @@ import {
   __resetRefreshLockForTests,
   approveProposedActions,
   confirmAudioUpload,
+  confirmCaseDocumentUpload,
   connectMockCrm,
   createActionApprovalLink,
   createBillingPortalSession,
+  createCase,
   createCheckoutSession,
   createOrganizationInvite,
   createPlaybook,
@@ -22,6 +24,7 @@ import {
   fetchBillingStatus,
   fetchCalendarAuthUrl,
   fetchCalendarStatus,
+  fetchCases,
   fetchCoachingOverview,
   fetchCrmConnection,
   fetchMeetingById,
@@ -35,10 +38,13 @@ import {
   fetchWebhookDeliveries,
   fetchWebhooks,
   finishRoleplaySession,
+  formatCnj,
   generateFollowUpEmail,
   generatePreCallBriefing,
   importMeetingFromUrl,
+  isValidCnj,
   linkMeetingAccount,
+  linkMeetingToCase,
   loginUser,
   logoutUser,
   PlanLimitError,
@@ -47,6 +53,7 @@ import {
   removeOrganizationMember,
   reprocessMeeting,
   requestAudioUploadUrl,
+  requestCaseDocumentUploadUrl,
   requestUploadUrl,
   retryWebhookDelivery,
   revokeOrganizationInvite,
@@ -1307,5 +1314,96 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     );
     const linked = await linkMeetingAccount('m-1', 'acc-1');
     expect(linked.prospectAccountId).toBe('acc-1');
+  });
+
+  it('Fase 1 Jurídico: formata/valida CNJ e integra endpoints de Processos, Peças PDF e vínculo de Audiência', async () => {
+    setAccessToken('access-legal');
+
+    expect(formatCnj('00102345620255150001')).toBe('0010234-56.2025.5.15.0001');
+    expect(isValidCnj('0010234-56.2025.5.15.0001')).toBe(true);
+    expect(isValidCnj('12345')).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse([
+        {
+          id: 'case-1',
+          organizationId: 'org-1',
+          createdByUserId: 'u-1',
+          cnjNumber: '0010234-56.2025.5.15.0001',
+          title: 'Silva vs. Empresa X',
+          area: 'TRABALHISTA',
+          court: 'TRT_15',
+          representingSide: 'AUTOR',
+          opposingPartyName: 'Empresa X Ltda',
+          clientPartyName: 'João Silva',
+          notes: null,
+          isSecretJustice: true,
+          mediaRetentionPolicy: 'IMMEDIATE_AFTER_TRANSCRIPT',
+          createdAt: '2026-12-18T10:00:00Z',
+          updatedAt: '2026-12-18T10:00:00Z',
+          _count: { documents: 1, meetings: 2, members: 1 },
+        },
+      ]),
+    );
+    const list = await fetchCases({ area: 'TRABALHISTA', isSecretJustice: true });
+    expect(list).toHaveLength(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/cases?area=TRABALHISTA&isSecretJustice=true',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ id: 'case-2', title: 'Ação Cível Indenizatória' }, 201),
+    );
+    const created = await createCase({
+      title: 'Ação Cível Indenizatória',
+      area: 'CIVEL',
+      court: 'TJSP',
+      representingSide: 'REU',
+      isSecretJustice: false,
+      mediaRetentionPolicy: 'DAYS_30',
+    });
+    expect(created.id).toBe('case-2');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          documentId: 'doc-1',
+          uploadUrl: 'https://s3.example/doc.pdf',
+          s3Key: 'cases/org-1/case-2/documents/doc-1.pdf',
+          requiredHeaders: { 'Content-Type': 'application/pdf' },
+        },
+        201,
+      ),
+    );
+    const docUpload = await requestCaseDocumentUploadUrl('case-2', {
+      docType: 'PETICAO_INICIAL',
+      title: 'Petição Inicial',
+      fileName: 'inicial.pdf',
+      fileSizeBytes: 102400,
+    });
+    expect(docUpload.documentId).toBe('doc-1');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'doc-1',
+        status: 'READY',
+        pageCount: 12,
+      }),
+    );
+    const confirmed = await confirmCaseDocumentUpload('case-2', 'doc-1');
+    expect(confirmed.status).toBe('READY');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-1',
+        caseId: 'case-2',
+        hearingLabel: 'Depoimento Preposto',
+      }),
+    );
+    const linkedCase = await linkMeetingToCase('m-1', {
+      caseId: 'case-2',
+      hearingLabel: 'Depoimento Preposto',
+    });
+    expect(linkedCase.hearingLabel).toBe('Depoimento Preposto');
   });
 });

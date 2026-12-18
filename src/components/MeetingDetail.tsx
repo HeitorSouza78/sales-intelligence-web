@@ -3,8 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   BarChart3,
-  Building2,
   Calendar,
   Check,
   CheckCircle2,
@@ -16,12 +16,14 @@ import {
   FileText,
   Flame,
   Lightbulb,
+  Lock,
   Mail,
   MessageCircle,
   MessageSquareText,
   Mic,
   Play,
   RefreshCw,
+  Scale,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -60,16 +62,15 @@ import {
   type AiTelemetry,
   deleteMeeting,
   extractTypeFromNotes,
-  fetchAccounts,
   fetchMeetingById,
   type FollowUpEmailStored,
   type FollowUpTone,
   generateFollowUpEmail,
-  linkMeetingAccount,
+  linkMeetingToCase,
   type MediaType,
+  type MeetingDetailResponse,
   type MeetingPlaybookSummary,
   type MeetingSource,
-  type ProspectAccountItem,
 } from '../services/api';
 import {
   ACTION_ITEM_TYPE_LABELS,
@@ -78,7 +79,6 @@ import {
   MEETING_TYPE_LABELS,
   MEETING_TYPE_STYLES,
 } from '../utils/meetingLabels';
-import { PostCallActionsPanel } from './PostCallActionsPanel';
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -247,9 +247,14 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const [mediaType, setMediaType] = useState<MediaType>('VIDEO');
   const [meetingSource, setMeetingSource] = useState<MeetingSource | null>(null);
   const [isDemoMeeting, setIsDemoMeeting] = useState(false);
-  const [linkedAccountId, setLinkedAccountId] = useState<string>('');
-  const [accountsList, setAccountsList] = useState<ProspectAccountItem[]>([]);
-  const [isLinkingAccount, setIsLinkingAccount] = useState(false);
+  const [legalCase, setLegalCase] =
+    useState<NonNullable<MeetingDetailResponse['legalCase']> | null>(null);
+  const [hearingLabel, setHearingLabel] = useState('');
+  const [isSavingHearingLabel, setIsSavingHearingLabel] = useState(false);
+  const [mediaPurgedAt, setMediaPurgedAt] = useState<string | null>(null);
+  const [mediaPurgedReason, setMediaPurgedReason] = useState<string | null>(
+    null,
+  );
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [status, setStatus] = useState<MeetingStatus>('PENDING');
@@ -291,7 +296,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   const seekTo = useCallback((seconds: number) => {
-    const safeSec = Math.max(0, seconds);
+    // Inicia 2 segundos antes para preservar contexto imediato de pergunta/resposta
+    const safeSec = Math.max(0, seconds - 2);
     const media = mediaRef.current;
     if (!media) return;
     media.currentTime = safeSec;
@@ -339,11 +345,14 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         if (!active) return;
         setTitle(data.title);
         setCreatedAt(data.createdAt);
-        setVideoUrl(data.mediaUrl || data.videoUrl);
+        setVideoUrl(data.mediaUrl || data.videoUrl || '');
         setMediaType(data.mediaType ?? 'VIDEO');
         setMeetingSource(data.source ?? null);
         setIsDemoMeeting(Boolean(data.isDemo));
-        setLinkedAccountId(data.prospectAccountId ?? '');
+        setLegalCase(data.legalCase ?? null);
+        setHearingLabel(data.hearingLabel ?? '');
+        setMediaPurgedAt(data.mediaPurgedAt ?? null);
+        setMediaPurgedReason(data.mediaPurgedReason ?? null);
         setStatus(data.status);
         setComplianceScore(data.complianceScore?.score ?? null);
         setNotes(data.complianceScore?.notes ?? null);
@@ -379,27 +388,18 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
     };
   }, [meetingId]);
 
-  useEffect(() => {
-    let active = true;
-    fetchAccounts()
-      .then((list) => {
-        if (active) setAccountsList(list);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleLinkAccountChange = async (nextAccountId: string) => {
-    setIsLinkingAccount(true);
+  const handleSaveHearingLabel = async () => {
+    if (!legalCase) return;
+    setIsSavingHearingLabel(true);
     try {
-      await linkMeetingAccount(meetingId, nextAccountId || null);
-      setLinkedAccountId(nextAccountId);
+      await linkMeetingToCase(meetingId, {
+        caseId: legalCase.id,
+        hearingLabel: hearingLabel.trim() || null,
+      });
     } catch {
       // ignora erro transitório
     } finally {
-      setIsLinkingAccount(false);
+      setIsSavingHearingLabel(false);
     }
   };
 
@@ -613,14 +613,37 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       {/* Breadcrumbs */}
       <nav
         aria-label="Navegação estrutural"
-        className="flex items-center gap-1.5 text-sm text-slate-500"
+        className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500"
       >
-        <Link
-          to="/"
-          className="font-medium text-slate-600 transition hover:text-indigo-600"
-        >
-          Reuniões
-        </Link>
+        {legalCase ? (
+          <>
+            <Link
+              to={`/cases/${legalCase.id}`}
+              className="inline-flex items-center gap-1.5 font-medium text-indigo-700 transition hover:text-indigo-900"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Voltar ao Processo{' '}
+              {legalCase.cnjNumber ? (
+                <span className="font-mono text-xs">{legalCase.cnjNumber}</span>
+              ) : (
+                legalCase.title
+              )}
+            </Link>
+            {legalCase.isSecretJustice && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                Segredo de Justiça
+              </span>
+            )}
+          </>
+        ) : (
+          <Link
+            to="/meetings"
+            className="font-medium text-slate-600 transition hover:text-indigo-600"
+          >
+            Audiências
+          </Link>
+        )}
         <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
         <span className="truncate font-medium text-slate-900">
           {isLoading ? 'Carregando...' : title}
@@ -661,39 +684,32 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                   </span>
                 )}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs">
-                  <Building2
-                    className="h-3.5 w-3.5 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <select
-                    aria-label="Vincular conta comercial"
-                    disabled={isLinkingAccount}
-                    value={linkedAccountId}
-                    onChange={(e) =>
-                      void handleLinkAccountChange(e.target.value)
-                    }
-                    className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none"
-                  >
-                    <option value="">Sem conta vinculada</option>
-                    {accountsList.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {linkedAccountId && (
+              {legalCase && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs">
+                    <Scale
+                      className="h-3.5 w-3.5 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      aria-label="Rótulo do depoimento ou audiência"
+                      placeholder="Ex: Depoimento Preposto, Testemunha 1"
+                      value={hearingLabel}
+                      onChange={(e) => setHearingLabel(e.target.value)}
+                      onBlur={() => void handleSaveHearingLabel()}
+                      disabled={isSavingHearingLabel}
+                      className="w-56 bg-transparent text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
+                    />
+                  </div>
                   <Link
-                    to={`/accounts/${linkedAccountId}`}
+                    to={`/cases/${legalCase.id}`}
                     className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
                   >
-                    Ver Briefing da Conta
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    Abrir Dossiê do Processo
                   </Link>
-                )}
-              </div>
+                </div>
+              )}
               {createdAt && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
@@ -803,10 +819,6 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
           </div>
         ) : (
           <>
-            {status === 'COMPLETED' && (
-              <PostCallActionsPanel meetingId={meetingId} />
-            )}
-
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {/* Player Executivo (Áudio-First ou Vídeo MP4) */}
               <section
@@ -820,7 +832,28 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                 <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
                     <div className="flex items-center gap-2">
-                      {mediaType === 'AUDIO' ? (
+                      {mediaPurgedAt ? (
+                    <div className="bg-amber-50/60 p-6">
+                      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-white p-5">
+                        <ShieldAlert
+                          className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                          aria-hidden="true"
+                        />
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-slate-900">
+                            Mídia excluída conforme política de retenção efêmera
+                            do processo; transcrição preservada.
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            Expurgada em {formatPtBrDateTime(mediaPurgedAt)}
+                            {mediaPurgedReason ? ` · ${mediaPurgedReason}` : ''}.
+                            A transcrição sincronizada abaixo permanece íntegra
+                            para conferência.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : mediaType === 'AUDIO' ? (
                         <Mic
                           className="h-4 w-4 text-indigo-600"
                           aria-hidden="true"
@@ -850,7 +883,28 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                         </span>
                       )}
                     </div>
-                    {mediaType === 'AUDIO' ? (
+                    {mediaPurgedAt ? (
+                    <div className="bg-amber-50/60 p-6">
+                      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-white p-5">
+                        <ShieldAlert
+                          className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                          aria-hidden="true"
+                        />
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-slate-900">
+                            Mídia excluída conforme política de retenção efêmera
+                            do processo; transcrição preservada.
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            Expurgada em {formatPtBrDateTime(mediaPurgedAt)}
+                            {mediaPurgedReason ? ` · ${mediaPurgedReason}` : ''}.
+                            A transcrição sincronizada abaixo permanece íntegra
+                            para conferência.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : mediaType === 'AUDIO' ? (
                       <div className="flex items-center gap-1">
                         {[1, 1.25, 1.5, 2].map((rate) => (
                           <button
@@ -874,7 +928,28 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                     )}
                   </div>
 
-                  {mediaType === 'AUDIO' ? (
+                  {mediaPurgedAt ? (
+                    <div className="bg-amber-50/60 p-6">
+                      <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-white p-5">
+                        <ShieldAlert
+                          className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                          aria-hidden="true"
+                        />
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-slate-900">
+                            Mídia excluída conforme política de retenção efêmera
+                            do processo; transcrição preservada.
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            Expurgada em {formatPtBrDateTime(mediaPurgedAt)}
+                            {mediaPurgedReason ? ` · ${mediaPurgedReason}` : ''}.
+                            A transcrição sincronizada abaixo permanece íntegra
+                            para conferência.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : mediaType === 'AUDIO' ? (
                     <div className="bg-slate-50/70 p-6">
                       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
                         <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
@@ -1521,12 +1596,12 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                                 {riskMeta.label}
                               </span>
                               {item.verified && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                                  <CheckCircle2
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
+                                  <AlertTriangle
                                     className="h-3 w-3"
                                     aria-hidden="true"
                                   />
-                                  Verificada na transcrição
+                                  Ancorada no áudio — conferir
                                 </span>
                               )}
                             </div>

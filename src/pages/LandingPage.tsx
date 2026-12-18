@@ -14,27 +14,27 @@ import { BrandLogo } from '../components/BrandLogo';
 const PILLARS = [
   {
     icon: ClipboardList,
-    title: 'Fila de Ações 1-Toque no CRM',
+    title: 'Dossiê do Processo (CNJ) + Peças PDF por Página',
     description:
-      'Notas estruturadas, tarefas do Mutual Action Plan e movimentação de funil prontas para aprovar no celular em 1 toque — com Dry-Run, Undo reversível e trilha completa de auditoria.',
+      'Organize cada processo trabalhista (TRT) ou cível (TJ) com Petição Inicial, Contestação, Saneamento e Réplica extraídos página a página e indexados isoladamente por processo.',
   },
   {
     icon: ShieldCheck,
-    title: 'Promessas Verificadas com Citação Literal',
+    title: 'Segredo de Justiça, Trilha de Auditoria e Retenção Efêmera',
     description:
-      'Guardrails determinísticos descartam qualquer compromisso não comprovado na transcrição. Cada promessa traz citação literal e timestamp clicável — com consentimento LGPD embutido.',
+      'Restrinja processos sigilosos a membros explícitos, registre cada visualização e reprodução de áudio em log auditável e configure exclusão automática da mídia mantendo a transcrição.',
   },
   {
     icon: Mic,
-    title: 'Áudio-First Sem Bot na Sala',
+    title: 'Upload em Lote de Audiências (PJe Mídias, MP4 e Áudios)',
     description:
-      'Capture ligações gravadas, áudios do WhatsApp (via PWA Share Target) e vídeos MP4 sem constranger o cliente com robôs. Pipeline direto para transcrição diarizada em pt-BR.',
+      'Envie vários vídeos ou áudios de depoimentos em uma única fila sem robôs na sala. Pipeline direto para transcrição diarizada em pt-BR com player sincronizado.',
   },
   {
     icon: Clock,
-    title: 'Briefing Pré-Call & SLA < 1h',
+    title: 'Ancoragem no Áudio com Conferência Humana',
     description:
-      'Antes da próxima conversa, o vendedor recebe promessas anteriores, objeções abertas e memória semântica da conta. Alerta automático se o próximo passo passar de 1 hora sem aprovação.',
+      'Cada ponto relevante aponta direto para o trecho correspondente no áudio (iniciando 2 segundos antes para contexto completo), sempre sinalizado para conferência do advogado.',
   },
 ];
 
@@ -42,45 +42,45 @@ const PLANS = [
   {
     name: 'Solo',
     price: 'R$ 97',
-    subtitle: 'Para vendedores autônomos e founders',
+    subtitle: 'Para advogados autônomos',
     popular: false,
     items: [
-      '1 usuário · 15h/mês Upload/Áudio + 2h/mês Bot',
-      'Motor Comercial V2 + Promessas Verificadas',
-      'Playbooks customizados + 30 Roleplays IA/mês',
+      '1 usuário · 15h/mês de audiências (vídeo/áudio)',
+      'Dossiês CNJ ilimitados + ingestão de PDFs por página',
+      'Transcrição diarizada pt-BR + player sincronizado',
     ],
   },
   {
     name: 'Starter Equipe',
     price: 'R$ 197',
-    subtitle: 'Para times comerciais em estruturação',
+    subtitle: 'Para pequenas bancas e contencioso',
     popular: false,
     items: [
-      'Até 3 usuários · 25h/mês Upload/Áudio + 10h/mês Bot',
-      'Sincronização Google Calendar + Bot opcional',
-      'Contas, Briefings Pré-Call e 60 Roleplays IA/mês',
+      'Até 3 usuários · 25h/mês de audiências',
+      'Controle de Segredo de Justiça por membro',
+      'Retenção efêmera de mídia + log de auditoria',
     ],
   },
   {
     name: 'Growth',
     price: 'R$ 397',
-    subtitle: 'Mais Popular · Execução completa com CRM',
+    subtitle: 'Mais Popular · Escritórios em escala',
     popular: true,
     items: [
-      'Até 7 usuários · 50h/mês Upload/Áudio + 25h/mês Bot',
-      'Conector CRM Nativo (Pipedrive) + Aprovação 1-Toque',
-      'Dashboard de Coaching + Outbound Webhooks + 150 Roleplays/mês',
+      'Até 7 usuários · 50h/mês de audiências',
+      'Gestão completa de equipe (Sócio / Advogado)',
+      'Indexação semântica por processo + trilha completa',
     ],
   },
   {
     name: 'Scale',
     price: 'R$ 997',
-    subtitle: 'Operações B2B de alta cadência',
+    subtitle: 'Contencioso de alto volume',
     popular: false,
     items: [
-      'Até 15 usuários · 120h/mês Upload/Áudio + 40h/mês Bot',
+      'Até 15 usuários · 120h/mês de audiências',
       'IA Enterprise (Claude Sonnet 4.5) no Amazon Bedrock',
-      'Hora extra de Bot: R$ 14/h · 400 Roleplays IA/mês',
+      'Segurança reforçada + Deepgram mip_opt_out=true',
     ],
   },
 ];
@@ -124,18 +124,17 @@ export function LandingPage() {
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 font-mono text-[11px] font-semibold text-indigo-200">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              EXECUÇÃO COMERCIAL B2B · SEM BOT OBRIGATÓRIO
+              PROVA ORAL EM AUDIÊNCIAS · TRABALHISTA &amp; CÍVEL (CPC/CLT)
             </span>
 
             <h1 className="mt-5 text-4xl font-bold tracking-tight text-white sm:text-5xl">
-              Nenhuma promessa ou próximo passo se perde.
+              Auditoria e produção de prova oral ancorada no áudio.
             </h1>
 
             <p className="mt-5 text-base leading-relaxed text-zinc-300 sm:text-lg">
-              Capture ligações, áudios do WhatsApp ou vídeos sem robô na sala.
-              Audite cada promessa verbal com citação literal verificada, aprove
-              notas e tarefas no CRM em 1 toque no celular e receba seu Briefing
-              Pré-Call automático.
+              Centralize o dossiê do processo (CNJ), extraia peças PDF página a
+              página, suba vídeos e áudios de audiências em lote e opere com
+              Segredo de Justiça, retenção efêmera e trilha de auditoria.
             </p>
 
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -143,7 +142,7 @@ export function LandingPage() {
                 to="/register"
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-zinc-100 sm:w-auto"
               >
-                Testar grátis (7 dias com call demo)
+                Testar grátis (7 dias)
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
@@ -157,11 +156,11 @@ export function LandingPage() {
             <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-400">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                Sem cartão de crédito no Trial
+                Segredo de Justiça &amp; ACL por processo
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                Call demo pré-carregada no 1º acesso
+                Retenção efêmera da mídia original
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
@@ -176,11 +175,11 @@ export function LandingPage() {
       <section id="pilares" className="mx-auto max-w-6xl px-6 py-16">
         <div className="max-w-2xl">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            Por que times B2B migram para o Sales Intelligence
+            Contencioso Trabalhista e Cível
           </p>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-            Construído para proteger margem e acelerar fechamento — não apenas
-            gerar resumos.
+            Construído para sustentar prova oral com segurança e conferência
+            humana.
           </h2>
         </div>
 
@@ -296,8 +295,8 @@ export function LandingPage() {
       </section>
 
       <footer className="border-t border-slate-200 bg-[#f4f5f7] py-8 text-center text-xs text-slate-500">
-        Sales Intelligence · Proteção Comercial, CRM 1-Toque e Inteligência de
-        Calls em Português do Brasil.
+        Plataforma de Auditoria e Produção de Prova Oral em Audiências
+        (Trabalhista e Cível) · Conformidade LGPD.
       </footer>
     </div>
   );

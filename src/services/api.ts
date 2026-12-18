@@ -413,11 +413,24 @@ export interface MeetingDetailResponse {
   id: string;
   title: string;
   scheduledAt: string;
-  videoUrl: string;
-  mediaUrl?: string;
+  videoUrl: string | null;
+  mediaUrl?: string | null;
   mediaType?: MediaType;
   mediaMimeType?: string | null;
   audioUrl: string | null;
+  mediaPurgedAt?: string | null;
+  mediaPurgedReason?: string | null;
+  caseId?: string | null;
+  hearingLabel?: string | null;
+  legalCase?: {
+    id: string;
+    title: string;
+    cnjNumber: string | null;
+    area: LegalArea;
+    court: CourtCode;
+    isSecretJustice: boolean;
+    mediaRetentionPolicy: MediaRetentionPolicy;
+  } | null;
   status: MeetingStatus;
   source?: MeetingSource;
   botStatus?: BotStatus | null;
@@ -725,6 +738,7 @@ export async function requestUploadUrl(
   fileSize: number,
   playbookId?: string,
   recordingConsentConfirmed = true,
+  extra?: { caseId?: string; hearingLabel?: string; contentType?: string },
 ): Promise<UploadUrlResponse> {
   const res = await authFetch('/meetings/upload-url', {
     method: 'POST',
@@ -734,6 +748,9 @@ export async function requestUploadUrl(
       fileSize,
       recordingConsentConfirmed,
       ...(playbookId ? { playbookId } : {}),
+      ...(extra?.caseId ? { caseId: extra.caseId } : {}),
+      ...(extra?.hearingLabel ? { hearingLabel: extra.hearingLabel } : {}),
+      ...(extra?.contentType ? { contentType: extra.contentType } : {}),
     }),
   });
 
@@ -769,6 +786,8 @@ export async function requestAudioUploadUrl(input: {
   source: 'AUDIO_UPLOAD' | 'WHATSAPP_AUDIO' | 'PHONE_CALL_AUDIO';
   playbookId?: string;
   recordingConsentConfirmed: boolean;
+  caseId?: string;
+  hearingLabel?: string;
 }): Promise<UploadUrlResponse> {
   const res = await authFetch('/meetings/upload-url', {
     method: 'POST',
@@ -781,6 +800,8 @@ export async function requestAudioUploadUrl(input: {
       source: input.source,
       recordingConsentConfirmed: input.recordingConsentConfirmed,
       ...(input.playbookId ? { playbookId: input.playbookId } : {}),
+      ...(input.caseId ? { caseId: input.caseId } : {}),
+      ...(input.hearingLabel ? { hearingLabel: input.hearingLabel } : {}),
     }),
   });
 
@@ -2709,5 +2730,435 @@ export async function seedDemoMeeting(): Promise<{
     alreadyExisted: boolean;
     meetingId: string;
     prospectAccountId: string | null;
+  }>;
+}
+
+// ─── Pivô Jurídico (Fase 1): Processos (LegalCase), PDFs, Sigilo & Auditoria ──
+
+export type LegalArea = 'TRABALHISTA' | 'CIVEL' | 'OUTRO';
+export type CourtCode =
+  | 'TRT_2'
+  | 'TRT_15'
+  | 'TJSP'
+  | 'OUTRO_TRT'
+  | 'OUTRO_TJ'
+  | 'OUTRO';
+export type CasePartySide = 'AUTOR' | 'REU';
+export type MediaRetentionPolicy =
+  | 'IMMEDIATE_AFTER_TRANSCRIPT'
+  | 'HOURS_24'
+  | 'DAYS_7'
+  | 'DAYS_30'
+  | 'DAYS_90';
+export type CaseMemberRole = 'OWNER' | 'COLLABORATOR' | 'VIEWER';
+export type CaseDocumentType =
+  | 'PETICAO_INICIAL'
+  | 'CONTESTACAO'
+  | 'DECISAO_SANEAMENTO'
+  | 'REPLICA'
+  | 'ATA_AUDIENCIA'
+  | 'OUTRO';
+export type CaseDocumentStatus =
+  | 'PENDING_UPLOAD'
+  | 'EXTRACTING'
+  | 'READY'
+  | 'NEEDS_OCR'
+  | 'FAILED';
+
+export function formatCnj(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 20);
+  if (digits.length <= 7) return digits;
+  if (digits.length <= 9) return `${digits.slice(0, 7)}-${digits.slice(7)}`;
+  if (digits.length <= 13)
+    return `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9)}`;
+  if (digits.length <= 14)
+    return `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9, 13)}.${digits.slice(13)}`;
+  if (digits.length <= 16)
+    return `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9, 13)}.${digits.slice(13, 14)}.${digits.slice(14)}`;
+  return `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9, 13)}.${digits.slice(13, 14)}.${digits.slice(14, 16)}.${digits.slice(16, 20)}`;
+}
+
+export function isValidCnj(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true; // opcional (pré-processual)
+  return /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(formatCnj(trimmed)) &&
+    trimmed.replace(/\D/g, '').length === 20;
+}
+
+export interface LegalCaseListItem {
+  id: string;
+  organizationId: string;
+  createdByUserId: string;
+  cnjNumber: string | null;
+  title: string;
+  area: LegalArea;
+  court: CourtCode;
+  representingSide: CasePartySide;
+  opposingPartyName: string | null;
+  clientPartyName: string | null;
+  notes: string | null;
+  isSecretJustice: boolean;
+  mediaRetentionPolicy: MediaRetentionPolicy;
+  createdAt: string;
+  updatedAt: string;
+  _count: {
+    meetings: number;
+    documents: number;
+    members: number;
+  };
+}
+
+export interface CaseDocumentClaimItem {
+  id: string;
+  topic: string;
+  summary: string;
+  pageNumber: number;
+  excerpt: string;
+  anchored: boolean;
+}
+
+export interface CaseDocumentItem {
+  id: string;
+  docType: CaseDocumentType;
+  title: string;
+  fileName: string;
+  fileSizeBytes: number | null;
+  mimeType: string;
+  status: CaseDocumentStatus;
+  pageCount: number | null;
+  structuredClaims: {
+    party: 'AUTOR' | 'REU' | 'JUIZO';
+    items: CaseDocumentClaimItem[];
+  } | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CaseHearingItem {
+  id: string;
+  title: string;
+  hearingLabel: string | null;
+  status: MeetingStatus;
+  source: MeetingSource;
+  mediaType: MediaType;
+  mediaPurgedAt: string | null;
+  mediaPurgedReason: string | null;
+  scheduledAt: string;
+  createdAt: string;
+  complianceScore: { score: number } | null;
+}
+
+export interface CaseMemberItem {
+  id: string;
+  userId: string;
+  role: CaseMemberRole;
+  createdAt: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: UserRole;
+  };
+}
+
+export interface LegalCaseDetail extends Omit<LegalCaseListItem, '_count'> {
+  documents: CaseDocumentItem[];
+  meetings: CaseHearingItem[];
+  members: CaseMemberItem[];
+}
+
+export interface CaseAuditLogItem {
+  id: string;
+  caseId: string;
+  userId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  user: { id: string; name: string; email: string } | null;
+}
+
+export async function fetchCases(filters?: {
+  area?: LegalArea;
+  court?: CourtCode;
+  isSecretJustice?: boolean;
+  q?: string;
+}): Promise<LegalCaseListItem[]> {
+  const qs = new URLSearchParams();
+  if (filters?.area) qs.set('area', filters.area);
+  if (filters?.court) qs.set('court', filters.court);
+  if (filters?.isSecretJustice !== undefined) {
+    qs.set('isSecretJustice', String(filters.isSecretJustice));
+  }
+  if (filters?.q?.trim()) qs.set('q', filters.q.trim());
+  const query = qs.toString();
+  const res = await authFetch(`/cases${query ? `?${query}` : ''}`);
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar os processos.');
+  }
+  return res.json() as Promise<LegalCaseListItem[]>;
+}
+
+export async function createCase(input: {
+  cnjNumber?: string | null;
+  title: string;
+  area?: LegalArea;
+  court?: CourtCode;
+  representingSide?: CasePartySide;
+  opposingPartyName?: string | null;
+  clientPartyName?: string | null;
+  notes?: string | null;
+  isSecretJustice?: boolean;
+  mediaRetentionPolicy?: MediaRetentionPolicy;
+}): Promise<LegalCaseListItem> {
+  const res = await authFetch('/cases', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(res, 'Não foi possível criar o processo.'),
+    );
+  }
+  return res.json() as Promise<LegalCaseListItem>;
+}
+
+export async function fetchCaseById(caseId: string): Promise<LegalCaseDetail> {
+  const res = await authFetch(`/cases/${encodeURIComponent(caseId)}`);
+  if (res.status === 403) {
+    throw new Error(
+      'Processo sob Segredo de Justiça. Você não tem autorização para acessá-lo.',
+    );
+  }
+  if (res.status === 404) {
+    throw new Error('Processo não encontrado.');
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o dossiê do processo.');
+  }
+  return res.json() as Promise<LegalCaseDetail>;
+}
+
+export async function updateCase(
+  caseId: string,
+  input: Partial<{
+    cnjNumber: string | null;
+    title: string;
+    area: LegalArea;
+    court: CourtCode;
+    representingSide: CasePartySide;
+    opposingPartyName: string | null;
+    clientPartyName: string | null;
+    notes: string | null;
+    isSecretJustice: boolean;
+    mediaRetentionPolicy: MediaRetentionPolicy;
+  }>,
+): Promise<LegalCaseListItem> {
+  const res = await authFetch(`/cases/${encodeURIComponent(caseId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível atualizar o processo.',
+      ),
+    );
+  }
+  return res.json() as Promise<LegalCaseListItem>;
+}
+
+export async function deleteCase(caseId: string): Promise<{
+  deleted: boolean;
+  s3ObjectsDeleted: number;
+  deletedHearingsCount: number;
+  deletedDocumentsCount: number;
+}> {
+  const res = await authFetch(`/cases/${encodeURIComponent(caseId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível excluir o processo.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    deleted: boolean;
+    s3ObjectsDeleted: number;
+    deletedHearingsCount: number;
+    deletedDocumentsCount: number;
+  }>;
+}
+
+export async function addCaseMember(
+  caseId: string,
+  input: { userId: string; role?: CaseMemberRole },
+): Promise<CaseMemberItem> {
+  const res = await authFetch(`/cases/${encodeURIComponent(caseId)}/members`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível adicionar o membro ao processo.',
+      ),
+    );
+  }
+  return res.json() as Promise<CaseMemberItem>;
+}
+
+export async function removeCaseMember(
+  caseId: string,
+  memberUserId: string,
+): Promise<{ removed: boolean }> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/members/${encodeURIComponent(memberUserId)}`,
+    { method: 'DELETE' },
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível remover o membro do processo.');
+  }
+  return res.json() as Promise<{ removed: boolean }>;
+}
+
+export async function fetchCaseAuditLogs(
+  caseId: string,
+  limit = 50,
+): Promise<CaseAuditLogItem[]> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/audit-logs?limit=${limit}`,
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível carregar o log de auditoria.');
+  }
+  return res.json() as Promise<CaseAuditLogItem[]>;
+}
+
+export async function requestCaseDocumentUploadUrl(
+  caseId: string,
+  input: {
+    docType: CaseDocumentType;
+    title: string;
+    fileName: string;
+    fileSizeBytes: number;
+    mimeType?: string;
+  },
+): Promise<{
+  documentId: string;
+  uploadUrl: string;
+  s3Key: string;
+  contentType: string;
+  expiresInSeconds: number;
+  requiredHeaders: Record<string, string>;
+}> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/documents/upload-url`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível iniciar o envio do PDF.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    documentId: string;
+    uploadUrl: string;
+    s3Key: string;
+    contentType: string;
+    expiresInSeconds: number;
+    requiredHeaders: Record<string, string>;
+  }>;
+}
+
+export async function confirmCaseDocumentUpload(
+  caseId: string,
+  docId: string,
+): Promise<CaseDocumentItem> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(docId)}/confirm`,
+    { method: 'POST' },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível processar o PDF enviado.',
+      ),
+    );
+  }
+  return res.json() as Promise<CaseDocumentItem>;
+}
+
+export async function fetchCaseDocumentDownloadUrl(
+  caseId: string,
+  docId: string,
+): Promise<{ downloadUrl: string; fileName: string }> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(docId)}/download-url`,
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível gerar link de download do PDF.');
+  }
+  return res.json() as Promise<{ downloadUrl: string; fileName: string }>;
+}
+
+export async function deleteCaseDocument(
+  caseId: string,
+  docId: string,
+): Promise<{ deleted: boolean }> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(docId)}`,
+    { method: 'DELETE' },
+  );
+  if (!res.ok) {
+    throw new Error('Não foi possível excluir a peça processual.');
+  }
+  return res.json() as Promise<{ deleted: boolean }>;
+}
+
+export async function linkMeetingToCase(
+  meetingId: string,
+  input: { caseId?: string | null; hearingLabel?: string | null },
+): Promise<{ id: string; caseId: string | null; hearingLabel: string | null }> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/case`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível vincular a audiência ao processo.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    id: string;
+    caseId: string | null;
+    hearingLabel: string | null;
   }>;
 }

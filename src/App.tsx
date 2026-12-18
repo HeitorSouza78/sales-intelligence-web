@@ -16,38 +16,19 @@ import { LoginPage } from './pages/LoginPage';
 import { MeetingsListPage } from './pages/MeetingsListPage';
 import { RegisterPage } from './pages/RegisterPage';
 
+const CasesPage = lazy(() =>
+  import('./pages/CasesPage').then((m) => ({ default: m.CasesPage })),
+);
+const CaseDetailPage = lazy(() =>
+  import('./pages/CaseDetailPage').then((m) => ({ default: m.CaseDetailPage })),
+);
 const MeetingDetail = lazy(() =>
   import('./components/MeetingDetail').then((m) => ({
     default: m.MeetingDetail,
   })),
 );
-const AccountsPage = lazy(() =>
-  import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })),
-);
-const ActionsPage = lazy(() =>
-  import('./pages/ActionsPage').then((m) => ({ default: m.ActionsPage })),
-);
-const ActionApprovalPage = lazy(() =>
-  import('./pages/ActionApprovalPage').then((m) => ({
-    default: m.ActionApprovalPage,
-  })),
-);
 const BillingPage = lazy(() =>
   import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })),
-);
-const CoachingPage = lazy(() =>
-  import('./pages/CoachingPage').then((m) => ({ default: m.CoachingPage })),
-);
-const IntegrationsPage = lazy(() =>
-  import('./pages/IntegrationsPage').then((m) => ({
-    default: m.IntegrationsPage,
-  })),
-);
-const PlaybooksPage = lazy(() =>
-  import('./pages/PlaybooksPage').then((m) => ({ default: m.PlaybooksPage })),
-);
-const RoleplayPage = lazy(() =>
-  import('./pages/RoleplayPage').then((m) => ({ default: m.RoleplayPage })),
 );
 const ShareAudioPage = lazy(() =>
   import('./pages/ShareAudioPage').then((m) => ({
@@ -69,15 +50,15 @@ function RouteFallback() {
 function MeetingDetailPage() {
   const { id } = useParams<{ id: string }>();
   if (!id) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/cases" replace />;
   }
   return <MeetingDetail key={id} meetingId={id} />;
 }
 
 /**
  * Rota Raiz Inteligente (/):
- * - Deslogado: renderiza a Landing Page Comercial pública.
- * - Logado: renderiza AppShell + MeetingsListPage (100% retrocompatível).
+ * - Deslogado: renderiza a Landing Page pública.
+ * - Logado: redireciona para o Dossiê de Processos (/cases) dentro do AppShell.
  */
 function SmartRootRoute() {
   const { isAuthenticated, isBootstrapping } = useAuth();
@@ -85,7 +66,7 @@ function SmartRootRoute() {
   if (isBootstrapping) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-xs font-medium text-zinc-400">
-        Carregando Sales Intelligence...
+        Carregando plataforma...
       </div>
     );
   }
@@ -105,25 +86,25 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/approve/:token" element={<ActionApprovalPage />} />
+            {/* Links públicos sem autenticação desativados por política de sigilo processual */}
+            <Route
+              path="/approve/:token"
+              element={<Navigate to="/login" replace />}
+            />
 
-            {/* Rota raiz inteligente: Landing pública se deslogado, MeetingsListPage se logado */}
+            {/* Rota raiz inteligente: Landing pública se deslogado, Processos se logado */}
             <Route path="/" element={<SmartRootRoute />}>
-              <Route index element={<MeetingsListPage />} />
+              <Route index element={<Navigate to="/cases" replace />} />
             </Route>
 
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
+                <Route path="/cases" element={<CasesPage />} />
+                <Route path="/cases/:id" element={<CaseDetailPage />} />
+                <Route path="/meetings" element={<MeetingsListPage />} />
                 <Route path="/meetings/:id" element={<MeetingDetailPage />} />
                 <Route path="/share-audio" element={<ShareAudioPage />} />
-                <Route path="/actions" element={<ActionsPage />} />
-                <Route path="/accounts" element={<AccountsPage />} />
-                <Route path="/accounts/:id" element={<AccountsPage />} />
-                <Route path="/roleplay" element={<RoleplayPage />} />
-                <Route path="/integrations" element={<IntegrationsPage />} />
                 <Route element={<ManagerRoute />}>
-                  <Route path="/coaching" element={<CoachingPage />} />
-                  <Route path="/playbooks" element={<PlaybooksPage />} />
                   <Route path="/team" element={<TeamPage />} />
                   <Route path="/billing" element={<BillingPage />} />
                 </Route>
