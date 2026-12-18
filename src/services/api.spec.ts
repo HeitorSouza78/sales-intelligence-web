@@ -56,16 +56,19 @@ import {
   requestCaseDocumentUploadUrl,
   requestUploadUrl,
   retryWebhookDelivery,
+  reviewMeetingCitation,
   revokeOrganizationInvite,
   sendRoleplayMessage,
   syncCalendar,
   testWebhook,
   undoProposedAction,
   updateCalendarPreferences,
+  updateMeetingSpeakers,
   updateMemberRole,
   updateOrganization,
   updateOrganizationPrivacy,
   updatePlaybook,
+  updateTranscriptSegment,
   updateWebhook,
   uploadVideoToS3,
 } from './api';
@@ -1405,5 +1408,93 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
       hearingLabel: 'Depoimento Preposto',
     });
     expect(linkedCase.hearingLabel).toBe('Depoimento Preposto');
+  });
+
+  it('Fase 2 Jurídico: rotulação de depoentes, edição inline de segmento e conferência humana de citação', async () => {
+    setAccessToken('access-legal-f2');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-1',
+        speakerLabels: {
+          'Speaker 0': {
+            name: 'Dr. Carlos',
+            role: 'JUIZ',
+            evidentiaryWeight: 'NEUTRAL',
+          },
+          'Speaker 1': {
+            name: 'João Silva',
+            role: 'PREPOSTO_REU',
+            evidentiaryWeight: 'CONFESSION_CAPABLE',
+          },
+        },
+        speakerSamples: [],
+        speakerProgress: { totalSpeakers: 2, labeledSpeakers: 2 },
+      }),
+    );
+    const speakersRes = await updateMeetingSpeakers('m-1', {
+      'Speaker 0': { name: 'Dr. Carlos', role: 'JUIZ' },
+      'Speaker 1': { name: 'João Silva', role: 'PREPOSTO_REU' },
+    });
+    expect(speakersRes.speakerProgress.labeledSpeakers).toBe(2);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/meetings/m-1/speakers',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-1',
+        segment: {
+          id: 'S001',
+          startSeconds: 0,
+          endSeconds: 5,
+          speaker: 'Speaker 1',
+          text: 'Texto corrigido',
+          originalText: 'Texto original',
+          humanReviewed: true,
+          reviewedByName: 'Dra. Marina',
+        },
+        transcriptEditsCount: 1,
+        humanReviewedSegmentsCount: 1,
+      }),
+    );
+    const segRes = await updateTranscriptSegment('m-1', 'S001', {
+      text: 'Texto corrigido',
+      markReviewed: true,
+    });
+    expect(segRes.transcriptEditsCount).toBe(1);
+    expect(segRes.humanReviewedSegmentsCount).toBe(1);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain(
+      '/meetings/m-1/segments/S001',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-1',
+        citationKey: 'promise:0',
+        review: {
+          verified: true,
+          reviewedByUserId: 'u-1',
+          reviewedByName: 'Dra. Marina',
+          reviewedAt: '2026-12-18T12:00:00Z',
+        },
+        citationReviews: {
+          'promise:0': {
+            verified: true,
+            reviewedByUserId: 'u-1',
+            reviewedByName: 'Dra. Marina',
+            reviewedAt: '2026-12-18T12:00:00Z',
+          },
+        },
+      }),
+    );
+    const citRes = await reviewMeetingCitation('m-1', {
+      citationKey: 'promise:0',
+      verified: true,
+    });
+    expect(citRes.review.verified).toBe(true);
+    expect(String(fetchMock.mock.calls[2]?.[0])).toContain(
+      '/meetings/m-1/citations/review',
+    );
   });
 });

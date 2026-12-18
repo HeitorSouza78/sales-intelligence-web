@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -24,7 +24,6 @@ import {
   Play,
   RefreshCw,
   Scale,
-  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -60,6 +59,7 @@ import {
 } from '../hooks/useMeetingSocket';
 import {
   type AiTelemetry,
+  type CitationReviewsMap,
   deleteMeeting,
   extractTypeFromNotes,
   fetchMeetingById,
@@ -71,6 +71,9 @@ import {
   type MeetingDetailResponse,
   type MeetingPlaybookSummary,
   type MeetingSource,
+  reviewMeetingCitation,
+  type SpeakerLabelsMap,
+  type SpeakerSample,
 } from '../services/api';
 import {
   ACTION_ITEM_TYPE_LABELS,
@@ -79,6 +82,8 @@ import {
   MEETING_TYPE_LABELS,
   MEETING_TYPE_STYLES,
 } from '../utils/meetingLabels';
+import { ForensicTranscriptPanel } from './ForensicTranscriptPanel';
+import { SpeakerLabelingPanel } from './SpeakerLabelingPanel';
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -288,7 +293,23 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
     Partial<Record<WhatsappTabKey, string>>
   >({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [transcriptQuery, setTranscriptQuery] = useState('');
+  const [speakerLabels, setSpeakerLabels] = useState<SpeakerLabelsMap | null>(
+    null,
+  );
+  const [speakerSamples, setSpeakerSamples] = useState<SpeakerSample[]>([]);
+  const [transcriptEditsCount, setTranscriptEditsCount] = useState(0);
+  const [humanReviewedSegmentsCount, setHumanReviewedSegmentsCount] =
+    useState(0);
+  const [citationReviews, setCitationReviews] =
+    useState<CitationReviewsMap | null>(null);
+  const [busyCitationKey, setBusyCitationKey] = useState<string | null>(null);
+  const [activeSampleSpeakerKey, setActiveSampleSpeakerKey] = useState<
+    string | null
+  >(null);
+  const activeSampleRef = useRef<{
+    speakerKey: string;
+    endSeconds: number;
+  } | null>(null);
   const [cachedFollowUp, setCachedFollowUp] =
     useState<FollowUpEmailStored | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -297,6 +318,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
 
   const seekTo = useCallback((seconds: number) => {
     // Inicia 2 segundos antes para preservar contexto imediato de pergunta/resposta
+    activeSampleRef.current = null;
+    setActiveSampleSpeakerKey(null);
     const safeSec = Math.max(0, seconds - 2);
     const media = mediaRef.current;
     if (!media) return;
@@ -309,6 +332,60 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       media.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, []);
+
+  const handlePlaySpeakerSample = useCallback(
+    (speakerKey: string, startSeconds: number, endSeconds: number) => {
+      const media = mediaRef.current;
+      if (!media) return;
+      activeSampleRef.current = { speakerKey, endSeconds };
+      setActiveSampleSpeakerKey(speakerKey);
+      media.currentTime = Math.max(0, startSeconds);
+      setCurrentTime(Math.max(0, startSeconds));
+      void media.play().catch(() => {
+        activeSampleRef.current = null;
+        setActiveSampleSpeakerKey(null);
+      });
+    },
+    [],
+  );
+
+  const handleStopSpeakerSample = useCallback(() => {
+    activeSampleRef.current = null;
+    setActiveSampleSpeakerKey(null);
+    if (mediaRef.current) {
+      mediaRef.current.pause();
+    }
+  }, []);
+
+  const handleMediaTimeUpdate = useCallback((time: number) => {
+    setCurrentTime(time);
+    const sample = activeSampleRef.current;
+    if (sample && time >= sample.endSeconds) {
+      activeSampleRef.current = null;
+      setActiveSampleSpeakerKey(null);
+      if (mediaRef.current) {
+        mediaRef.current.pause();
+      }
+    }
+  }, []);
+
+  const handleReviewCitation = useCallback(
+    async (citationKey: string, verified: boolean) => {
+      setBusyCitationKey(citationKey);
+      try {
+        const res = await reviewMeetingCitation(meetingId, {
+          citationKey,
+          verified,
+        });
+        setCitationReviews(res.citationReviews);
+      } catch {
+        // ignora erro transitório
+      } finally {
+        setBusyCitationKey(null);
+      }
+    },
+    [meetingId],
+  );
 
   const handleVideoLoadedMetadata = () => {
     if (pendingSeekRef.current !== null && mediaRef.current) {
@@ -367,6 +444,11 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         setPlaybook(data.playbook ?? null);
         setScorecardResults(data.scorecardResults ?? null);
         setTranscriptSegments(data.transcriptSegments ?? null);
+        setSpeakerLabels(data.speakerLabels ?? null);
+        setSpeakerSamples(data.speakerSamples ?? []);
+        setTranscriptEditsCount(data.transcriptEditsCount ?? 0);
+        setHumanReviewedSegmentsCount(data.humanReviewedSegmentsCount ?? 0);
+        setCitationReviews(data.citationReviews ?? null);
         setObjections(data.objections ?? null);
         setTalkMetrics(data.talkMetrics ?? null);
         setDealHealth(data.dealHealth ?? null);
@@ -444,17 +526,6 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const isCompleted = status === 'COMPLETED';
   const statusInfo = getMeetingStatusPresentation(status);
   const { summary, keywords } = parseNotes(notes);
-
-  const filteredSegments = useMemo(() => {
-    if (!transcriptSegments) return [];
-    const q = transcriptQuery.trim().toLowerCase();
-    if (!q) return transcriptSegments;
-    return transcriptSegments.filter(
-      (seg) =>
-        seg.text.toLowerCase().includes(q) ||
-        (seg.speaker?.toLowerCase().includes(q) ?? false),
-    );
-  }, [transcriptSegments, transcriptQuery]);
 
   const runEmailGeneration = async (tone: FollowUpTone, regenerate: boolean) => {
     setIsGeneratingEmail(true);
@@ -977,7 +1048,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                             src={videoUrl}
                             onLoadedMetadata={handleVideoLoadedMetadata}
                             onTimeUpdate={(e) =>
-                              setCurrentTime(e.currentTarget.currentTime)
+                              handleMediaTimeUpdate(e.currentTarget.currentTime)
                             }
                             className="w-full"
                           >
@@ -1002,7 +1073,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                           src={videoUrl}
                           onLoadedMetadata={handleVideoLoadedMetadata}
                           onTimeUpdate={(e) =>
-                            setCurrentTime(e.currentTarget.currentTime)
+                            handleMediaTimeUpdate(e.currentTarget.currentTime)
                           }
                           className="aspect-video w-full"
                         >
@@ -1097,6 +1168,25 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                 )}
               </aside>
             </div>
+
+            {/* Fase 2: Painel de Identificação Rápida de Depoentes (Amostra 5s + Peso Probatório) */}
+            {speakerSamples.length > 0 && (
+              <SpeakerLabelingPanel
+                key={speakerSamples.map((s) => s.speakerKey).join('|')}
+                meetingId={meetingId}
+                speakerSamples={speakerSamples}
+                caseArea={legalCase?.area ?? null}
+                mediaPurgedAt={mediaPurgedAt}
+                hasMediaUrl={Boolean(videoUrl)}
+                activeSampleSpeakerKey={activeSampleSpeakerKey}
+                onPlaySample={handlePlaySpeakerSample}
+                onStopSample={handleStopSpeakerSample}
+                onSaved={(res) => {
+                  setSpeakerLabels(res.speakerLabels);
+                  setSpeakerSamples(res.speakerSamples);
+                }}
+              />
+            )}
 
             {/* Motor Comercial V2: Saúde do Deal + Dinâmica da Call */}
             {(dealHealth || talkMetrics) && (
@@ -1349,13 +1439,43 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
               </div>
             )}
 
-            {/* Transcrição Sincronizada */}
-            <section
-              aria-label="Transcrição sincronizada"
-              className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
-            >
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2">
+            {/* Fase 2: Transcrição Interativa Jurídica com Edição Inline e Conferência Humana */}
+            {transcriptSegments && transcriptSegments.length > 0 ? (
+              <ForensicTranscriptPanel
+                meetingId={meetingId}
+                segments={transcriptSegments}
+                speakerLabels={speakerLabels}
+                caseArea={legalCase?.area ?? null}
+                currentTime={currentTime}
+                transcriptEditsCount={transcriptEditsCount}
+                humanReviewedSegmentsCount={humanReviewedSegmentsCount}
+                onSeek={seekTo}
+                onSegmentUpdated={({
+                  segment,
+                  transcriptEditsCount: nextEdits,
+                  humanReviewedSegmentsCount: nextReviewed,
+                }) => {
+                  setTranscriptSegments((prev) =>
+                    prev
+                      ? prev.map((item, idx) => {
+                          const itemId =
+                            item.id ||
+                            item.segmentId ||
+                            `S${String(idx + 1).padStart(3, '0')}`;
+                          return itemId === segment.id ? segment : item;
+                        })
+                      : prev,
+                  );
+                  setTranscriptEditsCount(nextEdits);
+                  setHumanReviewedSegmentsCount(nextReviewed);
+                }}
+              />
+            ) : (
+              <section
+                aria-label="Transcrição sincronizada"
+                className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+              >
+                <div className="mb-3 flex items-center gap-2">
                   <MessageSquareText
                     className="h-5 w-5 text-indigo-600"
                     aria-hidden="true"
@@ -1363,87 +1483,20 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                   <h2 className="text-base font-semibold text-slate-900">
                     Transcrição Sincronizada
                   </h2>
-                  {transcriptSegments && transcriptSegments.length > 0 && (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-600">
-                      {transcriptSegments.length} trecho(s)
-                    </span>
-                  )}
                 </div>
-
-                {transcriptSegments && transcriptSegments.length > 0 && (
-                  <div className="relative w-full sm:w-64">
-                    <Search
-                      className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      value={transcriptQuery}
-                      onChange={(e) => setTranscriptQuery(e.target.value)}
-                      placeholder="Buscar na transcrição..."
-                      aria-label="Buscar palavra-chave na transcrição"
-                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                {!isCompleted ? (
+                  <p className="text-sm text-slate-600">
+                    Aguardando transcrição com timestamps pelo pipeline AWS...
+                  </p>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-xs text-slate-500">
+                    Esta gravação foi processada antes da sincronização de
+                    timestamps por trecho. Novos envios exibirão automaticamente
+                    a transcrição clicável aqui.
+                  </p>
                 )}
-              </div>
-
-              {!isCompleted ? (
-                <p className="text-sm text-slate-600">
-                  Aguardando transcrição com timestamps pelo pipeline AWS...
-                </p>
-              ) : !transcriptSegments || transcriptSegments.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-xs text-slate-500">
-                  Esta gravação foi processada antes da sincronização de
-                  timestamps por trecho. Novos envios exibirão automaticamente a
-                  transcrição clicável aqui.
-                </p>
-              ) : filteredSegments.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  Nenhum trecho encontrado para &ldquo;{transcriptQuery}&rdquo;.
-                </p>
-              ) : (
-                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-                  {filteredSegments.map((seg, idx) => {
-                    const isActive =
-                      currentTime >= seg.startSeconds &&
-                      currentTime <= seg.endSeconds;
-                    return (
-                      <button
-                        key={`${seg.startSeconds}-${idx}`}
-                        type="button"
-                        onClick={() => seekTo(seg.startSeconds)}
-                        className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${
-                          isActive
-                            ? 'border-indigo-300 bg-indigo-50/80 shadow-xs'
-                            : 'border-transparent bg-slate-50/60 hover:border-slate-200 hover:bg-slate-100/70'
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
-                            isActive
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-white text-indigo-700 ring-1 ring-slate-200'
-                          }`}
-                        >
-                          {formatMmSs(seg.startSeconds)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          {seg.speaker && (
-                            <span className="mr-2 font-mono text-[11px] font-semibold text-slate-500">
-                              {seg.speaker}
-                            </span>
-                          )}
-                          <span className="text-sm leading-relaxed text-slate-800">
-                            {seg.text}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+              </section>
+            )}
 
             {/* Objeções Comerciais da Reunião */}
             {objections && objections.length > 0 && (
@@ -1595,15 +1648,74 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                               >
                                 {riskMeta.label}
                               </span>
-                              {item.verified && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
-                                  <AlertTriangle
-                                    className="h-3 w-3"
-                                    aria-hidden="true"
-                                  />
-                                  Ancorada no áudio — conferir
-                                </span>
-                              )}
+                              {item.verified &&
+                                (() => {
+                                  const citKey = `promise:${idx}`;
+                                  const rev = citationReviews?.[citKey];
+                                  const isBusyCit = busyCitationKey === citKey;
+                                  if (rev?.verified) {
+                                    const revDate = rev.reviewedAt
+                                      ? new Date(rev.reviewedAt).toLocaleString(
+                                          'pt-BR',
+                                          {
+                                            day: '2-digit',
+                                            month: '2-digit',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                          },
+                                        )
+                                      : '';
+                                    return (
+                                      <button
+                                        type="button"
+                                        disabled={isBusyCit}
+                                        onClick={() =>
+                                          void handleReviewCitation(
+                                            citKey,
+                                            false,
+                                          )
+                                        }
+                                        title="Clique para desfazer conferência humana"
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition hover:bg-emerald-100 disabled:opacity-50"
+                                      >
+                                        <CheckCircle2
+                                          className="h-3 w-3"
+                                          aria-hidden="true"
+                                        />
+                                        Conferida por {rev.reviewedByName}
+                                        {revDate ? ` em ${revDate}` : ''}
+                                      </button>
+                                    );
+                                  }
+                                  return (
+                                    <>
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
+                                        <AlertTriangle
+                                          className="h-3 w-3"
+                                          aria-hidden="true"
+                                        />
+                                        Ancorada no áudio — conferir
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={isBusyCit}
+                                        onClick={() =>
+                                          void handleReviewCitation(
+                                            citKey,
+                                            true,
+                                          )
+                                        }
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
+                                      >
+                                        <CheckCircle2
+                                          className="h-3 w-3"
+                                          aria-hidden="true"
+                                        />
+                                        Marcar como conferida
+                                      </button>
+                                    </>
+                                  );
+                                })()}
                             </div>
                             {typeof item.timestampSeconds === 'number' && (
                               <TimestampPill

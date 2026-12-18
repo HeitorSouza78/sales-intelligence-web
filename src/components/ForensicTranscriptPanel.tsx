@@ -1,0 +1,550 @@
+import { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Edit3,
+  History,
+  Loader2,
+  MessageSquareText,
+  Play,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
+import type { TranscriptSegment } from '../hooks/useMeetingSocket';
+import {
+  type LegalArea,
+  type SpeakerLabelsMap,
+  updateTranscriptSegment,
+} from '../services/api';
+import {
+  EVIDENTIARY_WEIGHT_META,
+  formatSpeakerDisplay,
+  getSpeakerRoleMeta,
+} from '../utils/speakerRoles';
+
+interface ForensicTranscriptPanelProps {
+  meetingId: string;
+  segments: TranscriptSegment[];
+  speakerLabels: SpeakerLabelsMap | null;
+  caseArea?: LegalArea | string | null;
+  currentTime: number;
+  transcriptEditsCount: number;
+  humanReviewedSegmentsCount: number;
+  onSeek: (seconds: number) => void;
+  onSegmentUpdated: (payload: {
+    segment: TranscriptSegment;
+    transcriptEditsCount: number;
+    humanReviewedSegmentsCount: number;
+  }) => void;
+}
+
+type SegmentFilterMode = 'ALL' | 'REVIEWED' | 'EDITED';
+
+function formatMmSs(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function renderHighlightedText(text: string, query: string) {
+  const trimmed = query.trim();
+  if (!trimmed) return text;
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+  return parts.map((part, idx) =>
+    part.toLowerCase() === trimmed.toLowerCase() ? (
+      <mark
+        key={idx}
+        className="rounded bg-amber-200/80 px-0.5 font-medium text-slate-950"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
+}
+
+export function ForensicTranscriptPanel({
+  meetingId,
+  segments,
+  speakerLabels,
+  caseArea,
+  currentTime,
+  transcriptEditsCount,
+  humanReviewedSegmentsCount,
+  onSeek,
+  onSegmentUpdated,
+}: ForensicTranscriptPanelProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSpeaker, setSelectedSpeaker] = useState<string>('ALL');
+  const [filterMode, setFilterMode] = useState<SegmentFilterMode>('ALL');
+
+  const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
+  const [editDraftText, setEditDraftText] = useState('');
+  const [busySegmentId, setBusySegmentId] = useState<string | null>(null);
+  const [openOriginalId, setOpenOriginalId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const uniqueSpeakers = useMemo(() => {
+    const keys: string[] = [];
+    for (const seg of segments) {
+      const k = seg.speaker?.trim() || 'Speaker 0';
+      if (!keys.includes(k)) keys.push(k);
+    }
+    return keys;
+  }, [segments]);
+
+  const filteredSegments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return segments.filter((seg) => {
+      const speakerKey = seg.speaker?.trim() || 'Speaker 0';
+      if (selectedSpeaker !== 'ALL' && speakerKey !== selectedSpeaker) {
+        return false;
+      }
+      if (filterMode === 'REVIEWED' && !seg.humanReviewed) {
+        return false;
+      }
+      if (
+        filterMode === 'EDITED' &&
+        !(seg.originalText && seg.originalText !== seg.text)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const displaySpeaker = formatSpeakerDisplay(
+        speakerKey,
+        speakerLabels?.[speakerKey],
+        caseArea,
+      ).toLowerCase();
+      return (
+        seg.text.toLowerCase().includes(q) ||
+        speakerKey.toLowerCase().includes(q) ||
+        displaySpeaker.includes(q)
+      );
+    });
+  }, [
+    segments,
+    searchQuery,
+    selectedSpeaker,
+    filterMode,
+    speakerLabels,
+    caseArea,
+  ]);
+
+  const startEdit = (seg: TranscriptSegment, segId: string) => {
+    setActionError(null);
+    setEditingSegmentId(segId);
+    setEditDraftText(seg.text);
+  };
+
+  const handleSaveEdit = async (segId: string, markReviewed: boolean) => {
+    if (!editDraftText.trim()) return;
+    setBusySegmentId(segId);
+    setActionError(null);
+    try {
+      const res = await updateTranscriptSegment(meetingId, segId, {
+        text: editDraftText.trim(),
+        markReviewed,
+      });
+      onSegmentUpdated({
+        segment: res.segment,
+        transcriptEditsCount: res.transcriptEditsCount,
+        humanReviewedSegmentsCount: res.humanReviewedSegmentsCount,
+      });
+      setEditingSegmentId(null);
+      setEditDraftText('');
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Erro ao salvar edição.',
+      );
+    } finally {
+      setBusySegmentId(null);
+    }
+  };
+
+  const handleRestoreOriginal = async (segId: string) => {
+    setBusySegmentId(segId);
+    setActionError(null);
+    try {
+      const res = await updateTranscriptSegment(meetingId, segId, {
+        restoreOriginal: true,
+      });
+      onSegmentUpdated({
+        segment: res.segment,
+        transcriptEditsCount: res.transcriptEditsCount,
+        humanReviewedSegmentsCount: res.humanReviewedSegmentsCount,
+      });
+      setOpenOriginalId(null);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao restaurar transcrição original.',
+      );
+    } finally {
+      setBusySegmentId(null);
+    }
+  };
+
+  const handleToggleReviewed = async (
+    segId: string,
+    nextReviewed: boolean,
+  ) => {
+    setBusySegmentId(segId);
+    setActionError(null);
+    try {
+      const res = await updateTranscriptSegment(meetingId, segId, {
+        markReviewed: nextReviewed,
+      });
+      onSegmentUpdated({
+        segment: res.segment,
+        transcriptEditsCount: res.transcriptEditsCount,
+        humanReviewedSegmentsCount: res.humanReviewedSegmentsCount,
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Erro ao registrar conferência.',
+      );
+    } finally {
+      setBusySegmentId(null);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Transcrição Interativa Jurídica"
+      className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+    >
+      <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <MessageSquareText
+              className="h-5 w-5 text-indigo-600"
+              aria-hidden="true"
+            />
+            <h2 className="text-base font-semibold text-slate-900">
+              Transcrição Sincronizada &amp; Conferência Humana
+            </h2>
+          </div>
+          <p className="mt-1 font-mono text-[11.5px] text-slate-500">
+            {humanReviewedSegmentsCount} trecho(s) conferido(s) ·{' '}
+            {transcriptEditsCount} editado(s) manualmente · {segments.length}{' '}
+            segmentos
+          </p>
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Buscar na transcrição"
+            placeholder="Buscar palavra-chave na transcrição..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3 pl-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Chips de filtro por depoente e estado de revisão */}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setSelectedSpeaker('ALL')}
+          className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+            selectedSpeaker === 'ALL'
+              ? 'bg-slate-950 text-white'
+              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          Todos ({segments.length})
+        </button>
+
+        {uniqueSpeakers.map((spk) => {
+          const display = formatSpeakerDisplay(
+            spk,
+            speakerLabels?.[spk],
+            caseArea,
+          );
+          const active = selectedSpeaker === spk;
+          return (
+            <button
+              key={spk}
+              type="button"
+              onClick={() => setSelectedSpeaker(spk)}
+              className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                active
+                  ? 'bg-indigo-600 text-white'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {display}
+            </button>
+          );
+        })}
+
+        <span className="mx-1 h-4 w-px bg-slate-200" aria-hidden="true" />
+
+        {(
+          [
+            { key: 'ALL', label: 'Todos os status' },
+            { key: 'REVIEWED', label: 'Somente Conferidas' },
+            { key: 'EDITED', label: 'Somente Editadas' },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setFilterMode(item.key)}
+            className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              filterMode === item.key
+                ? 'bg-emerald-700 text-white'
+                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {filteredSegments.length === 0 ? (
+        <p className="mt-6 rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
+          Nenhum trecho encontrado com os filtros aplicados.
+        </p>
+      ) : (
+        <div className="mt-4 max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
+          {filteredSegments.map((seg, idx) => {
+            const segId =
+              seg.id || seg.segmentId || `S${String(idx + 1).padStart(3, '0')}`;
+            const speakerKey = seg.speaker?.trim() || 'Speaker 0';
+            const label = speakerLabels?.[speakerKey];
+            const roleMeta = getSpeakerRoleMeta(label?.role);
+            const displaySpeaker = formatSpeakerDisplay(
+              speakerKey,
+              label,
+              caseArea,
+            );
+            const isEdited = Boolean(
+              seg.originalText && seg.originalText !== seg.text,
+            );
+            const isActive =
+              currentTime >= seg.startSeconds &&
+              currentTime <= seg.endSeconds + 0.5;
+            const isEditing = editingSegmentId === segId;
+            const isBusy = busySegmentId === segId;
+            const showWeightBadge =
+              label?.evidentiaryWeight === 'CONFESSION_CAPABLE' ||
+              label?.evidentiaryWeight === 'REDUCED';
+
+            return (
+              <div
+                key={segId}
+                className={`rounded-xl border p-3.5 transition ${
+                  isActive
+                    ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200'
+                    : seg.humanReviewed
+                      ? 'border-emerald-200/80 bg-emerald-50/20'
+                      : 'border-slate-200/80 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onSeek(seg.startSeconds)}
+                      title={`Saltar para ${formatMmSs(seg.startSeconds)} (inicia 2s antes)`}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-indigo-700 ring-1 ring-inset ring-indigo-600/20 transition hover:bg-indigo-100"
+                    >
+                      <Play
+                        className="h-2.5 w-2.5 fill-current"
+                        aria-hidden="true"
+                      />
+                      {formatMmSs(seg.startSeconds)}
+                    </button>
+
+                    <span
+                      className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
+                        roleMeta?.chipClass ??
+                        'bg-slate-100 text-slate-700 ring-slate-600/15'
+                      }`}
+                    >
+                      {displaySpeaker}
+                    </span>
+
+                    {showWeightBadge && label && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ring-inset ${
+                          EVIDENTIARY_WEIGHT_META[label.evidentiaryWeight]
+                            .badgeClass
+                        }`}
+                      >
+                        {EVIDENTIARY_WEIGHT_META[label.evidentiaryWeight].label}
+                      </span>
+                    )}
+
+                    {isEdited && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
+                        Editado
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isEdited && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenOriginalId((prev) =>
+                            prev === segId ? null : segId,
+                          )
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                      >
+                        <History className="h-3 w-3" aria-hidden="true" />
+                        Ver transcrição original
+                      </button>
+                    )}
+
+                    {!isEditing && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => startEdit(seg, segId)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        <Edit3 className="h-3 w-3" aria-hidden="true" />
+                        Editar
+                      </button>
+                    )}
+
+                    {seg.humanReviewed ? (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleToggleReviewed(segId, false)}
+                        title="Clique para desfazer conferência"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition hover:bg-emerald-100 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        Conferida · {seg.reviewedByName || 'Usuário'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleToggleReviewed(segId, true)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
+                      >
+                        {isBusy ? (
+                          <Loader2
+                            className="h-3 w-3 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        Marcar como conferida
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {isEditing ? (
+                  <div className="mt-2.5 space-y-2">
+                    <textarea
+                      rows={3}
+                      aria-label={`Editar fala ${segId}`}
+                      value={editDraftText}
+                      onChange={(e) => setEditDraftText(e.target.value)}
+                      className="w-full rounded-xl border border-indigo-300 bg-white p-2.5 text-sm leading-relaxed text-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                    />
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setEditingSegmentId(null);
+                          setEditDraftText('');
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || !editDraftText.trim()}
+                        onClick={() => void handleSaveEdit(segId, false)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-900 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Salvar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || !editDraftText.trim()}
+                        onClick={() => void handleSaveEdit(segId, true)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Salvar e marcar conferida
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm leading-relaxed text-slate-800">
+                    {renderHighlightedText(seg.text, searchQuery)}
+                  </p>
+                )}
+
+                {openOriginalId === segId && seg.originalText && (
+                  <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        Transcrição bruta original da IA (preservada para
+                        auditoria):
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleRestoreOriginal(segId)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        Restaurar original
+                      </button>
+                    </div>
+                    <p className="mt-1.5 italic leading-relaxed text-slate-800">
+                      &ldquo;{seg.originalText}&rdquo;
+                    </p>
+                    {seg.editedByName && (
+                      <p className="mt-1 font-mono text-[10.5px] text-amber-800">
+                        Editado por {seg.editedByName}
+                        {seg.editedAt
+                          ? ` em ${new Date(seg.editedAt).toLocaleString('pt-BR')}`
+                          : ''}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

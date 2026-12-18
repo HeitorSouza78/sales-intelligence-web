@@ -440,6 +440,20 @@ export interface MeetingDetailResponse {
   scorecardResults?: ScorecardCriterionResult[] | null;
   followUpEmail?: FollowUpEmailStored | null;
   transcriptSegments?: TranscriptSegment[] | null;
+  speakerLabels?: SpeakerLabelsMap | null;
+  speakerSamples?: SpeakerSample[];
+  transcriptEditsCount?: number;
+  humanReviewedSegmentsCount?: number;
+  citationReviews?: CitationReviewsMap | null;
+  caseSummary?: {
+    id: string;
+    cnjNumber: string | null;
+    title: string;
+    area: LegalArea;
+    court: CourtCode;
+    representingSide: CasePartySide;
+    isSecretJustice: boolean;
+  } | null;
   objections?: ObjectionItem[] | null;
   talkMetrics?: TalkMetrics | null;
   dealHealth?: DealHealth | null;
@@ -2847,6 +2861,8 @@ export interface CaseHearingItem {
   scheduledAt: string;
   createdAt: string;
   complianceScore: { score: number } | null;
+  speakerProgress?: SpeakerProgress;
+  humanReviewedSegmentsCount?: number;
 }
 
 export interface CaseMemberItem {
@@ -3160,5 +3176,181 @@ export async function linkMeetingToCase(
     id: string;
     caseId: string | null;
     hearingLabel: string | null;
+  }>;
+}
+
+// ─── Fase 2: Rotulação de Depoentes, Edição Inline & Conferência Humana ───
+
+export type SpeakerLegalRole =
+  | 'JUIZ'
+  | 'ADVOGADO_AUTOR'
+  | 'ADVOGADO_REU'
+  | 'RECLAMANTE_AUTOR'
+  | 'PREPOSTO_REU'
+  | 'TESTEMUNHA_AUTOR'
+  | 'TESTEMUNHA_REU'
+  | 'INFORMANTE'
+  | 'PERITO'
+  | 'MINISTERIO_PUBLICO'
+  | 'OUTRO';
+
+export type EvidentiaryWeight =
+  | 'CONFESSION_CAPABLE'
+  | 'STANDARD_WITNESS'
+  | 'REDUCED'
+  | 'TECHNICAL'
+  | 'NEUTRAL';
+
+export interface SpeakerLabelEntry {
+  name?: string;
+  role: SpeakerLegalRole;
+  evidentiaryWeight: EvidentiaryWeight;
+  notes?: string;
+}
+
+export type SpeakerLabelsMap = Record<string, SpeakerLabelEntry>;
+
+export interface SpeakerSampleSnippet {
+  segmentId: string;
+  startSeconds: number;
+  endSeconds: number;
+  text: string;
+}
+
+export interface SpeakerSample {
+  speakerKey: string;
+  segmentCount: number;
+  totalDurationSeconds: number;
+  sampleSegmentId: string;
+  sampleStartSeconds: number;
+  sampleEndSeconds: number;
+  sampleText: string;
+  fallbackSample: SpeakerSampleSnippet | null;
+  label: {
+    name?: string;
+    role?: SpeakerLegalRole;
+    evidentiaryWeight?: EvidentiaryWeight;
+    notes?: string;
+  } | null;
+}
+
+export interface SpeakerProgress {
+  totalSpeakers: number;
+  labeledSpeakers: number;
+}
+
+export interface CitationReviewEntry {
+  verified: boolean;
+  reviewedByUserId: string;
+  reviewedByName: string;
+  reviewedAt: string;
+}
+
+export type CitationReviewsMap = Record<string, CitationReviewEntry>;
+
+export async function updateMeetingSpeakers(
+  meetingId: string,
+  speakers: Record<
+    string,
+    { name?: string; role: SpeakerLegalRole; notes?: string }
+  >,
+): Promise<{
+  meetingId: string;
+  speakerLabels: SpeakerLabelsMap | null;
+  speakerSamples: SpeakerSample[];
+  speakerProgress: SpeakerProgress;
+}> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/speakers`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ speakers }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível salvar os depoentes identificados.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    meetingId: string;
+    speakerLabels: SpeakerLabelsMap | null;
+    speakerSamples: SpeakerSample[];
+    speakerProgress: SpeakerProgress;
+  }>;
+}
+
+export async function updateTranscriptSegment(
+  meetingId: string,
+  segmentId: string,
+  input: {
+    text?: string;
+    restoreOriginal?: boolean;
+    markReviewed?: boolean;
+  },
+): Promise<{
+  meetingId: string;
+  segment: TranscriptSegment;
+  transcriptEditsCount: number;
+  humanReviewedSegmentsCount: number;
+}> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/segments/${encodeURIComponent(segmentId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível atualizar o trecho da transcrição.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    meetingId: string;
+    segment: TranscriptSegment;
+    transcriptEditsCount: number;
+    humanReviewedSegmentsCount: number;
+  }>;
+}
+
+export async function reviewMeetingCitation(
+  meetingId: string,
+  input: { citationKey: string; verified: boolean },
+): Promise<{
+  meetingId: string;
+  citationKey: string;
+  review: CitationReviewEntry;
+  citationReviews: CitationReviewsMap;
+}> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/citations/review`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível registrar a conferência da citação.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    meetingId: string;
+    citationKey: string;
+    review: CitationReviewEntry;
+    citationReviews: CitationReviewsMap;
   }>;
 }

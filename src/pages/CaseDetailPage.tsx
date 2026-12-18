@@ -637,6 +637,24 @@ export function CaseDetailPage() {
                           Mídia removida — transcrição preservada
                         </span>
                       )}
+                      {m.speakerProgress && m.speakerProgress.totalSpeakers > 0 && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
+                            m.speakerProgress.labeledSpeakers ===
+                            m.speakerProgress.totalSpeakers
+                              ? 'bg-emerald-50 text-emerald-800 ring-emerald-600/25'
+                              : 'bg-amber-50 text-amber-800 ring-amber-600/25'
+                          }`}
+                        >
+                          Depoentes: {m.speakerProgress.labeledSpeakers}/
+                          {m.speakerProgress.totalSpeakers} identificados
+                        </span>
+                      )}
+                      {(m.humanReviewedSegmentsCount ?? 0) > 0 && (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                          {m.humanReviewedSegmentsCount} trecho(s) conferido(s)
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-sm font-bold text-slate-950">
                       {m.hearingLabel || m.title}
@@ -645,8 +663,8 @@ export function CaseDetailPage() {
                       {new Date(m.createdAt).toLocaleString('pt-BR')}
                     </p>
                   </div>
-                  <span className="text-xs font-semibold text-indigo-700">
-                    Abrir audiência →
+                  <span className="inline-flex shrink-0 items-center rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700">
+                    Rotular &amp; Revisar →
                   </span>
                 </Link>
               ))}

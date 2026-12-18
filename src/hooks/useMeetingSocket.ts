@@ -28,11 +28,20 @@ export interface AnalyzedActionItem {
 }
 
 export interface TranscriptSegment {
+  id?: string;
   segmentId?: string;
   startSeconds: number;
   endSeconds: number;
   speaker?: string;
   text: string;
+  originalText?: string;
+  editedByUserId?: string;
+  editedByName?: string;
+  editedAt?: string;
+  humanReviewed?: boolean;
+  reviewedByUserId?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
 }
 
 export type ObjectionSeverity = 'LOW' | 'MEDIUM' | 'HIGH';
