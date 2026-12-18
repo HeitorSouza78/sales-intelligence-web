@@ -2,12 +2,33 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --oitiva-wine-deep: #2B0F18;
+  --oitiva-wine: #6B1D33;
+  --oitiva-wine-hover: #531426;
+  --oitiva-gold: #B5893D;
+  --oitiva-gold-bright: #C99D4E;
+  --oitiva-gold-text: #7C5818;
+  --oitiva-gold-soft: #FBF5E6;
+  --oitiva-paper: #F7F4EE;
+  --oitiva-sand: #EFEAE0;
+  --oitiva-border: #E5DDD0;
+  --oitiva-ink: #1F191C;
+  --oitiva-verified: #0F6B4A;
+  --oitiva-verified-soft: #ECFDF5;
+  --oitiva-alert: #9F1239;
+  --oitiva-alert-soft: #FFF1F2;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--oitiva-paper);
+    color: var(--oitiva-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -15,48 +36,144 @@
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #6366f1;
+    outline: 2px solid var(--oitiva-gold);
     outline-offset: 2px;
   }
 }
 
-/* Textura dot-grid sutil com máscara radial para o painel escuro */
-.auth-dot-grid {
-  background-image: radial-gradient(
-    rgba(255, 255, 255, 0.1) 1px,
-    transparent 1px
-  );
-  background-size: 22px 22px;
-  mask-image: radial-gradient(
-    ellipse 85% 80% at 50% 45%,
-    black 30%,
-    transparent 100%
-  );
+.font-editorial {
+  font-family: var(--font-serif);
 }
 
-/* Textura dot-grid quase imperceptível para o painel direito claro */
+/* Utilitários de UX & Micro-interações Oitiva */
+.oitiva-focus:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #F7F4EE, 0 0 0 4px #B5893D;
+}
+
+.oitiva-focus-dark:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #2B0F18, 0 0 0 4px #C99D4E;
+}
+
+.oitiva-press {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.oitiva-press:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.oitiva-card-interactive {
+  border-color: var(--oitiva-border);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.oitiva-card-interactive:hover {
+  border-color: rgba(201, 157, 78, 0.72);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px -8px rgba(43, 15, 24, 0.14);
+}
+
+.oitiva-card-selected {
+  border-color: var(--oitiva-wine) !important;
+  box-shadow: 0 0 0 2px rgba(107, 29, 51, 0.16);
+  background-color: #FFFDFA;
+}
+
+.oitiva-quote-forensic {
+  font-family: var(--font-serif);
+  font-style: italic;
+  border-left: 3px solid var(--oitiva-gold);
+  background-color: #FFFDFA;
+}
+
+/* Animações sutis */
+@keyframes oitiva-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.oitiva-fade-up {
+  animation: oitiva-fade-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes oitiva-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(181, 137, 61, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(181, 137, 61, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(181, 137, 61, 0);
+  }
+}
+
+.oitiva-pulse-ring {
+  animation: oitiva-pulse-ring 1.6s ease-out infinite;
+}
+
+@keyframes oitiva-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.oitiva-skeleton {
+  background: linear-gradient(90deg, #EDE7DC 25%, #F6F2EA 50%, #EDE7DC 75%);
+  background-size: 200% 100%;
+  animation: oitiva-shimmer 1.5s infinite linear;
+}
+
+@keyframes oitiva-toast-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.oitiva-toast-progress {
+  transform-origin: left;
+  animation: oitiva-toast-bar 3200ms linear forwards;
+}
+
+/* Legado para telas Auth (agora em paleta Vinho + Dourado) */
+.auth-dot-grid {
+  background-image: radial-gradient(rgba(201, 157, 78, 0.16) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 30%, transparent 100%);
+}
+
 .auth-dot-grid-light {
-  background-image: radial-gradient(
-    rgba(15, 23, 42, 0.065) 1px,
-    transparent 1px
-  );
+  background-image: radial-gradient(rgba(43, 15, 24, 0.06) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
-/* Spotlight sutil que segue o cursor via CSS vars (sem re-render React) */
 .auth-spotlight {
   background: radial-gradient(
     520px circle at var(--spot-x, 38%) var(--spot-y, 46%),
-    rgba(124, 58, 237, 0.14),
+    rgba(201, 157, 78, 0.16),
     transparent 62%
   );
 }
 
-/* Animação suave da waveform de áudio */
 @keyframes auth-wave {
-  0%,
-  100% {
+  0%, 100% {
     transform: scaleY(0.32);
     opacity: 0.65;
   }
@@ -71,54 +188,25 @@
   animation: auth-wave 1.6s ease-in-out infinite;
 }
 
-/* Crossfade suave entre Login e Cadastro / troca de cenário */
-@keyframes auth-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .auth-fade-in {
-  animation: auth-fade-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: oitiva-fade-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Feedback sutil de erro de autenticação */
 @keyframes auth-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  20% {
-    transform: translateX(-4px);
-  }
-  40% {
-    transform: translateX(4px);
-  }
-  60% {
-    transform: translateX(-3px);
-  }
-  80% {
-    transform: translateX(2px);
-  }
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
 }
 
 .auth-error-shake {
   animation: auth-shake 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
-/* Barra de progresso da rotação automática de cenários */
 @keyframes auth-progress-fill {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .auth-scenario-progress {
@@ -127,11 +215,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .oitiva-fade-up,
+  .oitiva-pulse-ring,
+  .oitiva-skeleton,
+  .oitiva-toast-progress,
   .auth-wave-bar,
   .auth-fade-in,
   .auth-error-shake,
   .auth-scenario-progress {
     animation: none !important;
+  }
+
+  .oitiva-press,
+  .oitiva-card-interactive {
+    transition: none !important;
   }
 
   .auth-spotlight {

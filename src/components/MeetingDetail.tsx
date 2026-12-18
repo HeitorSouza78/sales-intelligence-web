@@ -247,6 +247,33 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const mediaRef = useRef<HTMLMediaElement | null>(null);
   const pendingSeekRef = useRef<number | null>(parsedInitialSeek);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        tag === 'button' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const media = mediaRef.current;
+      if (!media) return;
+      event.preventDefault();
+      if (media.paused) {
+        void media.play().catch(() => undefined);
+      } else {
+        media.pause();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const [title, setTitle] = useState('Carregando reunião...');
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState('');

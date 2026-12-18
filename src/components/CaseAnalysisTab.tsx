@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   FileText,
   Gavel,
   Loader2,
@@ -29,6 +30,8 @@ import {
   EVIDENTIARY_WEIGHT_META,
   getSpeakerRoleLabel,
 } from '../utils/speakerRoles';
+import { ExportDocxModal } from './ExportDocxModal';
+import { useToast } from './ui/ToastProvider';
 
 interface CaseAnalysisTabProps {
   caseDetail: LegalCaseDetail;
@@ -96,6 +99,7 @@ export function CaseAnalysisTab({
   caseDetail,
   onAnalysisCompleted,
 }: CaseAnalysisTabProps) {
+  const { showToast } = useToast();
   const [allTheses, setAllTheses] = useState<LegalThesisTemplate[]>([]);
   const [showAllAreas, setShowAllAreas] = useState(false);
   const [selectedThesisKeys, setSelectedThesisKeys] = useState<string[]>([]);
@@ -108,6 +112,7 @@ export function CaseAnalysisTab({
   const [activeSubTab, setActiveSubTab] = useState<SubTabKey>('DOCUMENTS');
   const [busyFindingId, setBusyFindingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -199,6 +204,12 @@ export function CaseAnalysisTab({
       setAnalysis((prev) =>
         prev ? { ...prev, findingReviews: res.findingReviews } : prev,
       );
+      showToast(
+        verified
+          ? 'Citação marcada como Conferida no áudio.'
+          : 'Conferência removida (voltou para pendente).',
+        verified ? 'success' : 'gold',
+      );
     } catch (err) {
       setError(
         err instanceof Error
@@ -219,6 +230,7 @@ export function CaseAnalysisTab({
     try {
       await navigator.clipboard.writeText(formatted);
       setCopiedId(key);
+      showToast('Citação forense copiada para a área de transferência.', 'success');
       setTimeout(() => {
         setCopiedId((cur) => (cur === key ? null : cur));
       }, 2000);
@@ -337,22 +349,35 @@ export function CaseAnalysisTab({
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={
-              isRunning ||
-              (selectedThesisKeys.length === 0 && !customPoints.trim())
-            }
-            onClick={() => void handleRunAnalysis()}
-            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isRunning ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Scale className="h-3.5 w-3.5" />
-            )}
-            {isRunning ? 'Analisando prova oral...' : 'Executar Análise Cruzada'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsExportOpen(true)}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Exportar Word (.docx)
+            </button>
+
+            <button
+              type="button"
+              disabled={
+                isRunning ||
+                (selectedThesisKeys.length === 0 && !customPoints.trim())
+              }
+              onClick={() => void handleRunAnalysis()}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isRunning ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Scale className="h-3.5 w-3.5" />
+              )}
+              {isRunning
+                ? 'Analisando prova oral...'
+                : 'Executar Análise Cruzada'}
+            </button>
+          </div>
         </div>
 
         {unlabeledSpeakers > 0 && (
@@ -873,6 +898,17 @@ export function CaseAnalysisTab({
           Nenhuma análise probatória executada ainda. Selecione as teses acima e
           clique em <strong>Executar Análise Cruzada</strong>.
         </div>
+      )}
+
+      {isExportOpen && (
+        <ExportDocxModal
+          caseId={caseDetail.id}
+          caseTitle={caseDetail.title}
+          isSecretJustice={caseDetail.isSecretJustice}
+          latestAnalysis={analysis}
+          onClose={() => setIsExportOpen(false)}
+          onExported={() => onAnalysisCompleted?.()}
+        />
       )}
     </section>
   );

@@ -79,8 +79,8 @@ export function LoginPage() {
   return (
     <AuthLayout
       mode="login"
-      title="Entrar na sua conta"
-      subtitle="Acesse suas reuniões, análises de conformidade por IA e integrações."
+      title="Entrar na Oitiva"
+      subtitle="Acesse seus dossiês de processos, transcrições forenses e cadernos de prova."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError && (
@@ -116,8 +116,8 @@ export function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               aria-invalid={Boolean(emailError)}
               aria-describedby={emailError ? 'login-email-error' : undefined}
-              placeholder="voce@empresa.com"
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3.5 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              placeholder="advogado@escritorio.adv.br"
+              className="oitiva-focus h-11 w-full rounded-xl border border-[#DDD5C7] bg-white pr-3.5 pl-10 text-sm text-[#1F191C] placeholder:text-[#998E92] transition"
             />
           </div>
           {emailError && (
@@ -156,7 +156,7 @@ export function LoginPage() {
                 passwordError ? 'login-password-error' : undefined
               }
               placeholder="Sua senha"
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-11 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="oitiva-focus h-11 w-full rounded-xl border border-[#DDD5C7] bg-white pr-11 pl-10 text-sm text-[#1F191C] placeholder:text-[#998E92] transition"
             />
             <button
               type="button"
@@ -185,7 +185,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="group inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_rgba(15,23,42,0.18)] transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+          className="oitiva-focus oitiva-press group inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span>{isSubmitting ? 'Entrando...' : 'Entrar'}</span>
           {!isSubmitting && (

@@ -21,6 +21,7 @@ import {
   formatSpeakerDisplay,
   getSpeakerRoleMeta,
 } from '../utils/speakerRoles';
+import { useToast } from './ui/ToastProvider';
 
 interface ForensicTranscriptPanelProps {
   meetingId: string;
@@ -79,6 +80,7 @@ export function ForensicTranscriptPanel({
   onSeek,
   onSegmentUpdated,
 }: ForensicTranscriptPanelProps) {
+  const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpeaker, setSelectedSpeaker] = useState<string>('ALL');
   const [filterMode, setFilterMode] = useState<SegmentFilterMode>('ALL');
@@ -89,6 +91,18 @@ export function ForensicTranscriptPanel({
   const [openOriginalId, setOpenOriginalId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (!editingSegmentId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setEditingSegmentId(null);
+        setEditDraftText('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingSegmentId]);
 
   useEffect(() => {
     if (!highlightedSegmentId) return;
@@ -159,6 +173,12 @@ export function ForensicTranscriptPanel({
         text: editDraftText.trim(),
         markReviewed,
       });
+      showToast(
+        markReviewed
+          ? 'Edição salva e segmento marcado como Conferido.'
+          : 'Edição salva (texto original preservado).',
+        'success',
+      );
       onSegmentUpdated({
         segment: res.segment,
         transcriptEditsCount: res.transcriptEditsCount,

@@ -1,11 +1,11 @@
 {
-  "name": "Sales Intelligence",
-  "short_name": "SalesIntel",
-  "description": "Inteligência comercial para reuniões, ligações e áudios do WhatsApp.",
-  "start_url": "/",
+  "name": "Oitiva — Prova Oral",
+  "short_name": "Oitiva",
+  "description": "Auditoria e produção de prova oral em audiências trabalhistas e cíveis com conferência humana.",
+  "start_url": "/cases",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#F7F4EE",
+  "theme_color": "#2B0F18",
   "icons": [
     {
       "src": "/favicon.svg",

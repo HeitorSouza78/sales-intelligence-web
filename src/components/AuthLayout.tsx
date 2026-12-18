@@ -1,21 +1,19 @@
 import {
-  type MouseEvent,
   type ReactNode,
   useEffect,
-  useRef,
   useState,
 } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AudioLines,
   CheckCircle2,
-  Cloud,
-  KeyRound,
+  FileText,
+  Lock,
+  Scale,
   Shield,
   ShieldCheck,
-  Webhook,
 } from 'lucide-react';
-import { BrandLogo } from './BrandLogo';
+import { OitivaLogo } from './ui/OitivaLogo';
 
 interface AuthLayoutProps {
   title: string;
@@ -25,92 +23,83 @@ interface AuthLayoutProps {
   footer?: ReactNode;
 }
 
-type FeatureId = 'compliance' | 'next-steps' | 'webhooks';
+type FeatureId = 'contradiction' | 'speakers' | 'docx';
 
 interface PreviewScenario {
   id: FeatureId;
   selectorLabel: string;
   selectorShort: string;
   headline: string;
-  dealName: string;
-  score: number;
-  scoreTone: 'emerald' | 'amber' | 'cyan';
-  scoreLabel: string;
-  webhookStatus: string;
-  webhookTarget: string;
-  webhookLatency: string;
+  caseLabel: string;
+  badge: string;
+  badgeTone: 'amber' | 'gold' | 'emerald';
+  quote: string;
   highlights: string[];
   audioDuration: string;
 }
 
 const SCENARIOS: PreviewScenario[] = [
   {
-    id: 'compliance',
-    selectorLabel: 'Conformidade',
-    selectorShort: 'Score de script',
-    headline: 'Negociação Enterprise — 92/100',
-    dealName: 'Acme Corp • Discovery Executivo',
-    score: 92,
-    scoreTone: 'emerald',
-    scoreLabel: 'Alta aderência ao playbook',
-    webhookStatus: '200 OK',
-    webhookTarget: 'HubSpot CRM',
-    webhookLatency: '118 ms',
+    id: 'contradiction',
+    selectorLabel: 'Contradições',
+    selectorShort: 'Áudio × Peças',
+    headline: 'Preposto contradiz Contestação (fls. 14)',
+    caseLabel: 'TRT-15 · Processo 0010452-18.2025.5.15.0042',
+    badge: 'Ancorada no áudio — conferir',
+    badgeTone: 'amber',
+    quote:
+      '“O sistema de ponto travava às 18h, mas o pessoal ficava fechando o caixa até 19h30.”',
     highlights: [
-      'Abertura e diagnóstico validados pela IA',
-      'Próximo passo com decisor confirmado',
+      'Citação literal verificada no segmento S014 (14:22)',
+      'Contrasta com a tese de jornada britânica na contestação',
     ],
-    audioDuration: '18:42',
+    audioDuration: '42:18',
   },
   {
-    id: 'next-steps',
-    selectorLabel: 'Próximos Passos',
-    selectorShort: 'Objeções e tarefas',
-    headline: 'Objeção detectada — 64/100',
-    dealName: 'Vortex Tech • Revisão de Proposta',
-    score: 64,
-    scoreTone: 'amber',
-    scoreLabel: 'Atenção: objeção de orçamento',
-    webhookStatus: '200 OK',
-    webhookTarget: 'Alerta Slack #vendas',
-    webhookLatency: '94 ms',
+    id: 'speakers',
+    selectorLabel: 'Depoentes',
+    selectorShort: 'Peso probatório',
+    headline: 'Amostra de 5s + Rotulação por Papel Jurídico',
+    caseLabel: 'Audiência de Instrução · 4 participantes',
+    badge: 'Confissão possível (CLT)',
+    badgeTone: 'gold',
+    quote:
+      'Speaker 1 → Preposto da Reclamada (Art. 843 §1º CLT) · Speaker 2 → Informante (peso reduzido).',
     highlights: [
-      'Objeção: prazo de implantação de 45 dias',
-      'Tarefa: enviar cronograma revisado até sexta',
+      'Ouça 5 segundos de cada voz e rotule o depoente em 1 clique',
+      'Edição inline da transcrição preservando o texto bruto original',
     ],
-    audioDuration: '24:15',
+    audioDuration: '31:05',
   },
   {
-    id: 'webhooks',
-    selectorLabel: 'Webhooks',
-    selectorShort: 'CRM & HMAC',
-    headline: 'Sincronização CRM — 3 tarefas entregues',
-    dealName: 'NovaCloud • Fechamento Comercial',
-    score: 92,
-    scoreTone: 'cyan',
-    scoreLabel: 'Assinatura HMAC-SHA256 verificada',
-    webhookStatus: '200 OK',
-    webhookTarget: 'Zapier → Pipedrive',
-    webhookLatency: '106 ms',
+    id: 'docx',
+    selectorLabel: 'Word (.docx)',
+    selectorShort: 'Caderno de Prova',
+    headline: 'Alegações Finais com carimbo de conferência',
+    caseLabel: 'Exportação Forense ABNT · A4',
+    badge: 'Conferida por humano',
+    badgeTone: 'emerald',
+    quote:
+      '[CONFERIDA NO ÁUDIO POR Dra. Helena Costa EM 18/12/2026 14:22] — pronto para protocolar.',
     highlights: [
-      '3 itens de ação sincronizados no negócio',
-      'Resumo executivo anexado automaticamente',
+      'Matriz de Prova por Tese + Índice de Depoentes + Incidentes',
+      'Selo automático de Segredo de Justiça no cabeçalho quando ativo',
     ],
-    audioDuration: '15:09',
+    audioDuration: '19:44',
   },
 ];
 
-const FEATURE_ICONS: Record<FeatureId, typeof ShieldCheck> = {
-  compliance: ShieldCheck,
-  'next-steps': CheckCircle2,
-  webhooks: Webhook,
+const FEATURE_ICONS: Record<FeatureId, typeof Scale> = {
+  contradiction: Scale,
+  speakers: AudioLines,
+  docx: FileText,
 };
 
 const WAVE_BAR_HEIGHTS = [
-  38, 66, 48, 86, 62, 95, 54, 78, 42, 88, 70, 52, 92, 60, 74, 46,
+  36, 64, 48, 88, 60, 96, 52, 78, 42, 86, 68, 50, 90, 58, 74, 44,
 ];
 
-const ROTATION_INTERVAL_MS = 4500;
+const ROTATION_INTERVAL_MS = 5000;
 
 export function AuthLayout({
   title,
@@ -121,7 +110,6 @@ export function AuthLayout({
 }: AuthLayoutProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const leftPanelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (isPaused) return;
@@ -139,87 +127,63 @@ export function AuthLayout({
     return () => window.clearInterval(timer);
   }, [isPaused]);
 
-  const handleMouseMove = (event: MouseEvent<HTMLElement>) => {
-    const panel = leftPanelRef.current;
-    if (!panel) return;
-    const rect = panel.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    panel.style.setProperty('--spot-x', `${x}px`);
-    panel.style.setProperty('--spot-y', `${y}px`);
-  };
-
   const activeScenario = SCENARIOS[activeIndex];
 
-  const scoreAccentClass =
-    activeScenario.scoreTone === 'emerald'
-      ? 'text-emerald-400'
-      : activeScenario.scoreTone === 'amber'
-        ? 'text-amber-300'
-        : 'text-cyan-300';
-
-  const scoreBarClass =
-    activeScenario.scoreTone === 'emerald'
-      ? 'bg-emerald-400'
-      : activeScenario.scoreTone === 'amber'
-        ? 'bg-amber-400'
-        : 'bg-cyan-400';
+  const badgeClass =
+    activeScenario.badgeTone === 'emerald'
+      ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+      : activeScenario.badgeTone === 'gold'
+        ? 'border-[#C99D4E]/45 bg-[#C99D4E]/15 text-[#E8CF9C]'
+        : 'border-amber-400/40 bg-amber-500/15 text-amber-200';
 
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-slate-50 text-slate-950 md:grid-cols-[48%_52%] lg:grid-cols-[55%_45%]">
-      {/* Painel Esquerdo Escuro (55% Desktop / 48% Tablet) */}
-      <aside
-        ref={leftPanelRef}
-        onMouseMove={handleMouseMove}
-        className="relative hidden flex-col overflow-hidden border-r border-white/[0.08] bg-[#09090b] px-8 py-8 text-white md:flex lg:px-12 lg:py-10 xl:px-14"
-      >
-        {/* Textura dot-grid mascarada + Brilho difuso atrás do showcase + Spotlight */}
+    <div className="grid min-h-screen grid-cols-1 bg-[#F7F4EE] text-[#1F191C] md:grid-cols-[48%_52%] lg:grid-cols-[54%_46%]">
+      {/* Painel Esquerdo Vinho Profundo */}
+      <aside className="relative hidden flex-col overflow-hidden border-r border-white/10 bg-[#2B0F18] px-8 py-8 text-white md:flex lg:px-12 lg:py-10 xl:px-14">
         <div
           aria-hidden="true"
-          className="auth-dot-grid pointer-events-none absolute inset-0 opacity-65"
+          className="pointer-events-none absolute -top-28 -left-24 h-80 w-80 rounded-full bg-[#6B1D33]/45 blur-[110px]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-1/2 h-[440px] w-[520px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-indigo-600/18 blur-[110px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 -left-20 h-72 w-72 rounded-full bg-violet-600/15 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="auth-spotlight pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute right-0 bottom-0 h-80 w-80 rounded-full bg-[#B5893D]/14 blur-[120px]"
         />
 
-        {/* Barra superior: BrandLogo + selo discreto */}
+        {/* Topo */}
         <div className="relative z-10 flex items-center justify-between gap-4">
-          <BrandLogo theme="dark" showSubtitle />
+          <Link to="/" className="oitiva-focus-dark rounded-lg">
+            <OitivaLogo variant="light" showSubtitle subtitle="Auditoria de Prova Oral" />
+          </Link>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-zinc-400">
-            <span
-              className="h-1.5 w-1.5 rounded-full bg-cyan-400"
-              aria-hidden="true"
-            />
-            Demonstração ilustrativa
-          </span>
+          <Link
+            to="/seguranca"
+            className="oitiva-focus-dark inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-medium text-[#EFEAE0] transition hover:border-[#C99D4E]/50 hover:bg-white/10"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[#C99D4E]" aria-hidden="true" />
+            LGPD &amp; Segredo de Justiça
+          </Link>
         </div>
 
-        {/* Bloco central unificado (elimina o vazio no centro do painel) */}
+        {/* Bloco Central Editorial */}
         <div className="relative z-10 my-auto flex flex-col gap-7 py-8">
           <div>
-            <h2 className="max-w-xl text-3xl font-semibold leading-[1.1] tracking-tight text-white lg:text-4xl">
-              Transforme gravações comerciais em{' '}
-              <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-cyan-300 bg-clip-text text-transparent">
-                receita previsível.
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C99D4E]">
+              Plataforma Forense · Trabalhista &amp; Cível
+            </p>
+            <h2 className="font-editorial mt-3 max-w-xl text-3xl font-semibold leading-[1.12] tracking-tight text-white lg:text-[2.35rem]">
+              Transforme horas de audiência em{' '}
+              <span className="text-[#E3C17A]">
+                Caderno de Prova pronto para o Word.
               </span>
             </h2>
-            <p className="mt-3.5 max-w-lg text-sm leading-relaxed text-zinc-400">
-              Auditoria de script por IA, extração automática de próximos passos
-              e sincronização segura com CRM em um só fluxo.
+            <p className="mt-3.5 max-w-lg text-sm leading-relaxed text-[#E3D8DC]">
+              Transcreva com diarização jurídica, cruze depoimentos contra a
+              Inicial e a Contestação e confira cada citação no áudio original
+              antes de protocolar.
             </p>
           </div>
 
-          {/* Showcase Interativo + Bento Grid */}
+          {/* Showcase Interativo */}
           <div
             className="space-y-3.5"
             onMouseEnter={() => setIsPaused(true)}
@@ -227,10 +191,9 @@ export function AuthLayout({
             onFocusCapture={() => setIsPaused(true)}
             onBlurCapture={() => setIsPaused(false)}
           >
-            {/* 3 Seletores Interativos */}
             <div
               role="tablist"
-              aria-label="Recursos em destaque"
+              aria-label="Recursos da Oitiva"
               className="grid grid-cols-3 gap-2"
             >
               {SCENARIOS.map((scenario, idx) => {
@@ -243,188 +206,134 @@ export function AuthLayout({
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => setActiveIndex(idx)}
-                    className={`relative cursor-pointer overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
+                    className={`oitiva-focus-dark relative cursor-pointer overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
                       isSelected
-                        ? 'border-indigo-400/45 bg-white/[0.07] text-white shadow-sm'
-                        : 'border-white/[0.08] bg-white/[0.025] text-zinc-400 hover:border-white/[0.16] hover:bg-white/[0.045] hover:text-zinc-200'
+                        ? 'border-[#C99D4E]/60 bg-white/[0.09] text-white shadow-xs'
+                        : 'border-white/10 bg-white/[0.03] text-[#CFC1C6] hover:border-white/20 hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <Icon
                         className={`h-3.5 w-3.5 shrink-0 ${
-                          isSelected ? 'text-indigo-300' : 'text-zinc-500'
+                          isSelected ? 'text-[#C99D4E]' : 'text-[#9F8C93]'
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="truncate text-xs font-semibold tracking-tight">
+                      <span className="truncate text-xs font-semibold">
                         {scenario.selectorLabel}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                    <p className="mt-0.5 truncate text-[11px] text-[#BBAAB0]">
                       {scenario.selectorShort}
                     </p>
-
                     {isSelected && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10"
-                      >
-                        <span
-                          key={`${scenario.id}-${isPaused ? 'paused' : 'running'}`}
-                          className={`block h-full bg-gradient-to-r from-indigo-400 via-violet-400 to-cyan-400 ${
-                            isPaused ? 'w-full' : 'auth-scenario-progress'
-                          }`}
-                        />
-                      </span>
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-[#C99D4E]"
+                      />
                     )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Bento Grid */}
-            <div className="grid grid-cols-12 gap-3">
-              {/* Card Principal do Cenário Ativo */}
-              <div
-                key={activeScenario.id}
-                className="auth-fade-in col-span-12 rounded-2xl border border-white/[0.09] bg-white/[0.035] p-4.5 backdrop-blur-md"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-indigo-300/90">
-                      {activeScenario.dealName}
-                    </p>
-                    <p className="mt-1 text-sm font-semibold tracking-tight text-white">
-                      {activeScenario.headline}
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                    {activeScenario.scoreLabel}
-                  </span>
+            <div
+              key={activeScenario.id}
+              className="oitiva-fade-up rounded-2xl border border-white/12 bg-white/[0.05] p-5 backdrop-blur-md"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#C99D4E]">
+                    {activeScenario.caseLabel}
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-white">
+                    {activeScenario.headline}
+                  </p>
                 </div>
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+                >
+                  {activeScenario.badge}
+                </span>
+              </div>
 
-                <ul className="mt-3.5 space-y-1.5">
+              <blockquote className="mt-3.5 rounded-r-xl border-l-[3px] border-[#C99D4E] bg-black/20 px-3.5 py-2.5 text-xs italic leading-relaxed text-[#F5EFE4]">
+                {activeScenario.quote}
+              </blockquote>
+
+              <div className="mt-3.5 flex items-end justify-between gap-4">
+                <ul className="space-y-1.5">
                   {activeScenario.highlights.map((line) => (
                     <li
                       key={line}
-                      className="flex items-center gap-2 text-xs text-zinc-300"
+                      className="flex items-center gap-2 text-xs text-[#E3D8DC]"
                     >
-                      <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-400"
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 shrink-0 text-[#C99D4E]"
                         aria-hidden="true"
                       />
-                      <span className="truncate">{line}</span>
+                      <span>{line}</span>
                     </li>
                   ))}
                 </ul>
-              </div>
 
-              {/* Mini-card 1: Waveform de Áudio */}
-              <div className="col-span-12 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 backdrop-blur-md lg:col-span-5">
-                <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
-                    <AudioLines
-                      className="h-3.5 w-3.5 text-indigo-300"
-                      aria-hidden="true"
-                    />
-                    Áudio IA
-                  </span>
-                  <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                <div className="hidden shrink-0 flex-col items-end lg:flex">
+                  <span className="font-mono text-[10px] text-[#C99D4E]">
                     {activeScenario.audioDuration}
                   </span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="mt-3.5 flex h-9 items-center justify-between gap-1"
-                >
-                  {WAVE_BAR_HEIGHTS.map((height, i) => (
-                    <span
-                      key={i}
-                      className="auth-wave-bar w-1 rounded-full bg-gradient-to-t from-indigo-500/80 via-violet-400 to-cyan-300/90"
-                      style={{
-                        height: `${height}%`,
-                        animationDelay: `${i * 90}ms`,
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Mini-card 2: Score IA */}
-              <div className="col-span-6 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 backdrop-blur-md lg:col-span-3">
-                <p className="text-[11px] font-medium text-zinc-400">
-                  Score IA
-                </p>
-                <div className="mt-2 flex items-baseline gap-1 font-mono tabular-nums">
-                  <span
-                    className={`text-2xl font-semibold tracking-tight transition-colors duration-300 ${scoreAccentClass}`}
-                  >
-                    {activeScenario.score}
-                  </span>
-                  <span className="text-xs text-zinc-500">/100</span>
-                </div>
-                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${scoreBarClass}`}
-                    style={{ width: `${activeScenario.score}%` }}
-                  />
+                    aria-hidden="true"
+                    className="mt-1.5 flex h-7 items-center gap-0.5"
+                  >
+                    {WAVE_BAR_HEIGHTS.slice(0, 10).map((h, i) => (
+                      <span
+                        key={i}
+                        className="w-1 rounded-full bg-[#C99D4E]/75"
+                        style={{ height: `${h}%` }}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
-
-              {/* Mini-card 3: Status de Entrega CRM Webhook */}
-              <div className="col-span-6 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 backdrop-blur-md lg:col-span-4">
-                <div className="flex items-center justify-between gap-1">
-                  <p className="text-[11px] font-medium text-zinc-400">
-                    Webhook CRM
-                  </p>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-emerald-300 ring-1 ring-emerald-500/25">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-emerald-400"
-                      aria-hidden="true"
-                    />
-                    {activeScenario.webhookStatus}
-                  </span>
-                </div>
-                <p className="mt-2 truncate text-xs font-medium text-zinc-200">
-                  {activeScenario.webhookTarget}
-                </p>
-                <p className="mt-1 font-mono text-[10px] tabular-nums text-zinc-400">
-                  HMAC-SHA256 • {activeScenario.webhookLatency}
-                </p>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Rodapé do painel vinho */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-[11px] text-[#C7B5BC]">
+          <span>Sem robôs intrusivos nas audiências</span>
+          <span>Zero treinamento em modelos de IA</span>
+        </div>
       </aside>
 
-      {/* Painel Direito Claro com dot-grid quase imperceptível */}
-      <main className="auth-dot-grid-light relative flex flex-col items-center justify-center bg-slate-50/80 px-5 py-10 sm:px-8 lg:px-12">
-        <div key={mode} className="auth-fade-in w-full max-w-[420px]">
-          {/* Cabeçalho compacto no Mobile */}
+      {/* Painel Direito — Papel Quente */}
+      <main className="relative flex flex-col items-center justify-center bg-[#F7F4EE] px-5 py-10 sm:px-8 lg:px-12">
+        <div key={mode} className="oitiva-fade-up w-full max-w-[430px]">
           <div className="mb-7 flex items-center justify-between md:hidden">
-            <BrandLogo theme="light" size="sm" />
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
-                aria-hidden="true"
-              />
-              AI SaaS
-            </span>
+            <Link to="/">
+              <OitivaLogo variant="dark" size="sm" />
+            </Link>
+            <Link
+              to="/seguranca"
+              className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-2.5 py-1 text-[11px] font-medium text-[#5A4D52]"
+            >
+              <Shield className="h-3 w-3 text-[#6B1D33]" aria-hidden="true" />
+              Sigilo &amp; LGPD
+            </Link>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-8px_rgba(15,23,42,0.08)] sm:p-8">
-            {/* Segmented Control (Entrar | Criar conta) */}
+          <div className="rounded-2xl border border-[#E5DEC9] bg-white p-7 shadow-[0_1px_2px_rgba(43,15,24,0.04),0_14px_32px_-12px_rgba(43,15,24,0.1)] sm:p-8">
             <nav
               aria-label="Alternar entre entrar e criar conta"
-              className="mb-6 grid grid-cols-2 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1"
+              className="mb-6 grid grid-cols-2 rounded-xl border border-[#E5DEC9] bg-[#F7F4EE] p-1"
             >
               <Link
                 to="/login"
                 aria-current={mode === 'login' ? 'page' : undefined}
-                className={`rounded-lg py-2 text-center text-xs font-semibold transition ${
+                className={`oitiva-focus rounded-lg py-2 text-center text-xs font-semibold transition ${
                   mode === 'login'
-                    ? 'bg-white text-slate-950 shadow-xs ring-1 ring-slate-200/80'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#6B1D33] text-white shadow-xs'
+                    : 'text-[#5A4D52] hover:text-[#1F191C]'
                 }`}
               >
                 Entrar
@@ -432,10 +341,10 @@ export function AuthLayout({
               <Link
                 to="/register"
                 aria-current={mode === 'register' ? 'page' : undefined}
-                className={`rounded-lg py-2 text-center text-xs font-semibold transition ${
+                className={`oitiva-focus rounded-lg py-2 text-center text-xs font-semibold transition ${
                   mode === 'register'
-                    ? 'bg-white text-slate-950 shadow-xs ring-1 ring-slate-200/80'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#6B1D33] text-white shadow-xs'
+                    : 'text-[#5A4D52] hover:text-[#1F191C]'
                 }`}
               >
                 Criar conta
@@ -443,10 +352,10 @@ export function AuthLayout({
             </nav>
 
             <div className="mb-6">
-              <h1 className="text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
+              <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#1F191C]">
                 {title}
               </h1>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#5A4D52]">
                 {subtitle}
               </p>
             </div>
@@ -455,31 +364,26 @@ export function AuthLayout({
           </div>
 
           {footer && (
-            <div className="mt-5 text-center text-sm text-slate-600">
+            <div className="mt-5 text-center text-sm text-[#5A4D52]">
               {footer}
             </div>
           )}
 
-          {/* Rodapé de confiança B2B em linha única no desktop */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 text-[11px] font-medium text-slate-500 sm:flex-nowrap sm:whitespace-nowrap">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-[#5A4D52]">
             <span className="inline-flex items-center gap-1">
-              <Shield className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-              Isolamento Multi-tenant
+              <Lock className="h-3.5 w-3.5 text-[#6B1D33]" aria-hidden="true" />
+              Art. 189 CPC · ACL por Processo
             </span>
-            <span aria-hidden="true" className="text-slate-300">
+            <span aria-hidden="true" className="text-[#D4CBB8]">
               •
             </span>
-            <span className="inline-flex items-center gap-1 font-mono text-[10.5px]">
-              <KeyRound className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-              Assinatura HMAC-SHA256
-            </span>
-            <span aria-hidden="true" className="text-slate-300">
-              •
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Cloud className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-              Infra AWS
-            </span>
+            <Link
+              to="/seguranca"
+              className="oitiva-focus inline-flex items-center gap-1 rounded text-[#6B1D33] hover:underline"
+            >
+              <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+              Política de Sigilo &amp; LGPD
+            </Link>
           </div>
         </div>
       </main>

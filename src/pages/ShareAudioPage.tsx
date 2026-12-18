@@ -24,7 +24,7 @@ const SHARED_AUDIO_CACHE = 'sales-intel-shared-audio-v1';
 const SHARED_AUDIO_KEY = '/__shared-audio__/latest';
 const MAX_AUDIO_SIZE_BYTES = 200 * 1024 * 1024;
 const VERBAL_CONSENT_SCRIPT =
-  'Estou gravando esta conversa para registrar nossos combinados e próximos passos, tudo bem?';
+  'Esta audiência ou entrevista está sendo registrada em áudio exclusivamente para fins de revisão processual e produção de prova sob sigilo profissional.';
 
 function inferAudioMimeType(file: File): string {
   const raw = (file.type || '').split(';')[0].trim().toLowerCase();
@@ -125,7 +125,7 @@ export function ShareAudioPage() {
     const resolvedTitle =
       title.trim() ||
       file.name.replace(/\.[^.]+$/, '') ||
-      'Áudio Comercial';
+      'Áudio de Audiência';
 
     setIsSubmitting(true);
     try {
@@ -175,21 +175,21 @@ export function ShareAudioPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-950"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Voltar para Reuniões
+          Voltar para Processos
         </Link>
-        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#B5893D]/40">
           <Mic className="h-3 w-3" aria-hidden="true" />
-          Captura Rápida Sem Bot
+          Upload Rápido de Áudio
         </span>
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
-        <h1 className="text-xl font-bold tracking-tight text-slate-950">
+      <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+        <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#1F191C]">
           Enviar Áudio em 1 Toque
         </h1>
-        <p className="mt-1 text-xs leading-relaxed text-slate-600">
-          Ideal para áudios do WhatsApp, ligações gravadas ou reuniões sem robô
-          na sala. Processamento Áudio-First direto para IA (bypass do FFmpeg).
+        <p className="mt-1 text-xs leading-relaxed text-[#5A4D52]">
+          Ideal para gravações de audiências em áudio (MP3, M4A, OGG, WAV),
+          entrevistas com clientes ou depoimentos gravados pelo celular.
         </p>
 
         {sharedLoadedNotice && file && (
@@ -269,17 +269,17 @@ export function ShareAudioPage() {
             <div className="mt-1.5 grid grid-cols-3 gap-2">
               {[
                 { value: 'WHATSAPP_AUDIO' as const, label: 'WhatsApp' },
-                { value: 'PHONE_CALL_AUDIO' as const, label: 'Ligação' },
-                { value: 'AUDIO_UPLOAD' as const, label: 'Sem Bot' },
+                { value: 'PHONE_CALL_AUDIO' as const, label: 'Entrevista' },
+                { value: 'AUDIO_UPLOAD' as const, label: 'Audiência' },
               ].map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => setSource(opt.value)}
-                  className={`cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                  className={`oitiva-focus oitiva-press cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
                     source === opt.value
-                      ? 'border-slate-950 bg-slate-950 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-[#6B1D33] bg-[#6B1D33] text-white'
+                      : 'border-[#E5DEC9] bg-white text-[#5A4D52] hover:bg-[#F7F4EE]'
                   }`}
                 >
                   {opt.label}
@@ -301,8 +301,8 @@ export function ShareAudioPage() {
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: Ligação de follow-up — Cliente Acme"
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400"
+              placeholder="Ex.: Depoimento da Testemunha — Processo TRT-15"
+              className="oitiva-focus mt-1 w-full rounded-xl border border-[#DDD5C7] bg-white px-3.5 py-2.5 text-sm text-[#1F191C] placeholder:text-[#998E92]"
             />
           </div>
 
@@ -346,7 +346,7 @@ export function ShareAudioPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="oitiva-focus oitiva-press inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? (
               <>

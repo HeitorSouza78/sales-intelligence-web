@@ -1,204 +1,405 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRight,
-  Check,
   CheckCircle2,
-  ClipboardList,
   Clock,
-  Mic,
+  FileDown,
+  FileText,
+  Lock,
+  Play,
+  Scale,
   ShieldCheck,
   Sparkles,
+  UploadCloud,
+  UserCheck,
+  Users,
 } from 'lucide-react';
-import { BrandLogo } from '../components/BrandLogo';
+import { OitivaLogo } from '../components/ui/OitivaLogo';
 
-const PILLARS = [
-  {
-    icon: ClipboardList,
-    title: 'Dossiê do Processo (CNJ) + Peças PDF por Página',
-    description:
-      'Organize cada processo trabalhista (TRT) ou cível (TJ) com Petição Inicial, Contestação, Saneamento e Réplica extraídos página a página e indexados isoladamente por processo.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Segredo de Justiça, Trilha de Auditoria e Retenção Efêmera',
-    description:
-      'Restrinja processos sigilosos a membros explícitos, registre cada visualização e reprodução de áudio em log auditável e configure exclusão automática da mídia mantendo a transcrição.',
-  },
-  {
-    icon: Mic,
-    title: 'Upload em Lote de Audiências (PJe Mídias, MP4 e Áudios)',
-    description:
-      'Envie vários vídeos ou áudios de depoimentos em uma única fila sem robôs na sala. Pipeline direto para transcrição diarizada em pt-BR com player sincronizado.',
-  },
-  {
-    icon: Clock,
-    title: 'Ancoragem no Áudio com Conferência Humana',
-    description:
-      'Cada ponto relevante aponta direto para o trecho correspondente no áudio (iniciando 2 segundos antes para contexto completo), sempre sinalizado para conferência do advogado.',
-  },
-];
-
-const PLANS = [
-  {
-    name: 'Solo',
-    price: 'R$ 97',
-    subtitle: 'Para advogados autônomos',
-    popular: false,
-    items: [
-      '1 usuário · 15h/mês de audiências (vídeo/áudio)',
-      'Dossiês CNJ ilimitados + ingestão de PDFs por página',
-      'Transcrição diarizada pt-BR + player sincronizado',
-    ],
-  },
-  {
-    name: 'Starter Equipe',
-    price: 'R$ 197',
-    subtitle: 'Para pequenas bancas e contencioso',
-    popular: false,
-    items: [
-      'Até 3 usuários · 25h/mês de audiências',
-      'Controle de Segredo de Justiça por membro',
-      'Retenção efêmera de mídia + log de auditoria',
-    ],
-  },
-  {
-    name: 'Growth',
-    price: 'R$ 397',
-    subtitle: 'Mais Popular · Escritórios em escala',
-    popular: true,
-    items: [
-      'Até 7 usuários · 50h/mês de audiências',
-      'Gestão completa de equipe (Sócio / Advogado)',
-      'Indexação semântica por processo + trilha completa',
-    ],
-  },
-  {
-    name: 'Scale',
-    price: 'R$ 997',
-    subtitle: 'Contencioso de alto volume',
-    popular: false,
-    items: [
-      'Até 15 usuários · 120h/mês de audiências',
-      'IA Enterprise (Claude Sonnet 4.5) no Amazon Bedrock',
-      'Segurança reforçada + Deepgram mip_opt_out=true',
-    ],
-  },
-];
+type PreviewTab = 'contradictions' | 'matrix' | 'docx';
+type PricingMode = 'monthly' | 'packs';
 
 export function LandingPage() {
+  const [activeTab, setActiveTab] = useState<PreviewTab>('contradictions');
+  const [demoVerified, setDemoVerified] = useState(false);
+  const [pricingMode, setPricingMode] = useState<PricingMode>('monthly');
+
   return (
-    <div className="min-h-screen bg-[#f4f5f7] text-slate-900">
-      {/* Topbar Escura Executiva */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#09090b]/95 text-white backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-          <BrandLogo theme="dark" size="sm" />
-          <nav className="hidden items-center gap-6 text-xs font-medium text-zinc-300 md:flex">
-            <a href="#pilares" className="transition hover:text-white">
+    <div className="min-h-screen bg-[#F7F4EE] text-[#1F191C]">
+      {/* Navbar Editorial */}
+      <header className="sticky top-0 z-30 border-b border-[#E5DEC9] bg-[#F7F4EE]/92 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <Link to="/" className="oitiva-focus rounded-lg">
+            <OitivaLogo
+              variant="dark"
+              size="md"
+              showSubtitle
+              subtitle="Auditoria de Prova Oral"
+            />
+          </Link>
+
+          <nav
+            aria-label="Navegação principal"
+            className="hidden items-center gap-6 text-sm font-medium text-[#5A4D52] md:flex"
+          >
+            <a
+              href="#como-funciona"
+              className="oitiva-focus rounded transition hover:text-[#6B1D33]"
+            >
               Como funciona
             </a>
-            <a href="#precos" className="transition hover:text-white">
-              Planos e Preços
+            <a
+              href="#planos"
+              className="oitiva-focus rounded transition hover:text-[#6B1D33]"
+            >
+              Planos &amp; Pacotes
             </a>
+            <Link
+              to="/seguranca"
+              className="oitiva-focus rounded transition hover:text-[#6B1D33]"
+            >
+              Segurança &amp; Sigilo
+            </Link>
           </nav>
+
           <div className="flex items-center gap-2.5">
             <Link
               to="/login"
-              className="rounded-xl border border-white/15 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:bg-white/10 hover:text-white"
+              className="oitiva-focus rounded-xl px-3.5 py-2 text-sm font-semibold text-[#5A4D52] transition hover:bg-white hover:text-[#1F191C]"
             >
               Entrar
             </Link>
             <Link
               to="/register"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-400"
+              className="oitiva-focus oitiva-press inline-flex items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426]"
             >
-              Testar grátis
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              Testar Grátis
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="bg-[#09090b] pt-16 pb-20 text-white">
-        <div className="mx-auto max-w-6xl px-6">
-          <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 font-mono text-[11px] font-semibold text-indigo-200">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              PROVA ORAL EM AUDIÊNCIAS · TRABALHISTA &amp; CÍVEL (CPC/CLT)
+      {/* Hero + Preview Interativo */}
+      <section className="relative overflow-hidden border-b border-[#E5DEC9] bg-gradient-to-b from-[#2B0F18] via-[#2B0F18] to-[#3B1522] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-32 right-0 h-96 w-96 rounded-full bg-[#B5893D]/15 blur-[130px]"
+        />
+        <div className="mx-auto grid max-w-6xl gap-10 px-6 py-16 lg:grid-cols-12 lg:items-center lg:py-20">
+          {/* Coluna Esquerda: Headline Editorial */}
+          <div className="lg:col-span-6">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C99D4E]/45 bg-[#C99D4E]/12 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#EAD09B]">
+              <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+              Trabalhista &amp; Cível · Prova Oral
             </span>
 
-            <h1 className="mt-5 text-4xl font-bold tracking-tight text-white sm:text-5xl">
-              Auditoria e produção de prova oral ancorada no áudio.
+            <h1 className="font-editorial mt-5 text-4xl font-semibold leading-[1.1] tracking-tight text-white sm:text-5xl">
+              Transforme horas de audiência em{' '}
+              <span className="text-[#E3C17A]">
+                Caderno de Prova pronto para o Word.
+              </span>
             </h1>
 
-            <p className="mt-5 text-base leading-relaxed text-zinc-300 sm:text-lg">
-              Centralize o dossiê do processo (CNJ), extraia peças PDF página a
-              página, suba vídeos e áudios de audiências em lote e opere com
-              Segredo de Justiça, retenção efêmera e trilha de auditoria.
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#E3D8DC]">
+              Suba o vídeo ou áudio da audiência junto com a Petição Inicial e a
+              Contestação. A Oitiva diariza os depoentes, cruza contradições e
+              confissões com âncora exata no segundo da gravação e exporta um{' '}
+              <strong className="text-white">.docx</strong> pronto para suas
+              Alegações Finais ou Recurso.
             </p>
 
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
                 to="/register"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-lg transition hover:bg-zinc-100 sm:w-auto"
+                className="oitiva-focus-dark oitiva-press inline-flex items-center gap-2 rounded-xl bg-[#C99D4E] px-5 py-3 text-sm font-semibold text-[#1F191C] shadow-sm transition hover:bg-[#D8AF63]"
               >
-                Testar grátis (7 dias)
+                Começar Trial Grátis (7 dias)
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link
-                to="/login"
-                className="inline-flex w-full items-center justify-center rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-white/10 sm:w-auto"
+              <a
+                href="#planos"
+                className="oitiva-focus-dark oitiva-press inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/12"
               >
-                Entrar na minha conta
-              </Link>
+                Ver Pacotes Avulsos (a partir de R$ 59)
+              </a>
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-400">
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#D6C3C9]">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                Segredo de Justiça &amp; ACL por processo
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#C99D4E]" />
+                Sem robôs na sala de audiência
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                Retenção efêmera da mídia original
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#C99D4E]" />
+                2h grátis + Processo TRT-15 Demo
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                LGPD &amp; Deepgram mip_opt_out=true
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#C99D4E]" />
+                Zero treinamento em IA
               </span>
+            </div>
+          </div>
+
+          {/* Coluna Direita: Preview Interativo de 3 Abas */}
+          <div className="lg:col-span-6">
+            <div className="rounded-3xl border border-white/15 bg-[#F7F4EE] p-5 text-[#1F191C] shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DEC9] pb-3.5">
+                <div>
+                  <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#6B1D33]">
+                    TRT-15 · Processo 0010452-18.2025.5.15.0042
+                  </p>
+                  <p className="font-editorial text-sm font-semibold text-[#1F191C]">
+                    Reclamatória Trabalhista — Horas Extras &amp; Intrajornada
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#6B1D33]/25 bg-[#6B1D33]/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#6B1D33]">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  Preview Interativo
+                </span>
+              </div>
+
+              {/* 3 Abas Interativas */}
+              <div
+                role="tablist"
+                aria-label="Demonstração interativa da Oitiva"
+                className="mt-3.5 grid grid-cols-3 gap-1.5 rounded-xl border border-[#E5DEC9] bg-white p-1"
+              >
+                {[
+                  { id: 'contradictions' as const, label: 'Contradições' },
+                  { id: 'matrix' as const, label: 'Matriz de Teses' },
+                  { id: 'docx' as const, label: 'Word (.docx)' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`oitiva-focus cursor-pointer rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                      activeTab === tab.id
+                        ? 'bg-[#6B1D33] text-white shadow-xs'
+                        : 'text-[#5A4D52] hover:bg-[#F7F4EE] hover:text-[#1F191C]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Conteúdo da Aba Selecionada */}
+              <div key={activeTab} className="oitiva-fade-up mt-4">
+                {activeTab === 'contradictions' && (
+                  <div className="space-y-3 rounded-2xl border border-[#E5DEC9] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33]">
+                        <AlertTriangle className="h-3 w-3" />
+                        Confissão Real · Preposto da Reclamada
+                      </span>
+                      <span className="font-mono text-[11px] text-[#6B5D62]">
+                        Contestação fls. 14 × S014
+                      </span>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-[#5A4D52]">
+                      A Contestação afirmou jornada rigorosamente até 18h00 com
+                      ponto eletrônico fiel. Em audiência, o Preposto admitiu
+                      trava sistêmica e fechamento posterior:
+                    </p>
+
+                    <blockquote className="oitiva-quote-forensic text-xs italic leading-relaxed text-[#1F191C]">
+                      “O sistema de ponto travava às 18h00, mas o pessoal ficava
+                      fechando o caixa até 19h30 quase todo dia.”
+                    </blockquote>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setDemoVerified((prev) => !prev)}
+                        className={`oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                          demoVerified
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                        }`}
+                      >
+                        {demoVerified ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                            Conferida no áudio · ▶ 14:22
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3 w-3 fill-current" />
+                            Ancorada no áudio — conferir ▶ 14:22
+                          </>
+                        )}
+                      </button>
+
+                      <span className="text-[11px] text-[#6B5D62]">
+                        {demoVerified
+                          ? 'Carimbo humano gravado! Clique para alternar.'
+                          : 'Clique no selo para testar a conferência humana'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'matrix' && (
+                  <div className="space-y-2.5 rounded-2xl border border-[#E5DEC9] bg-white p-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-[#1F191C]">
+                        Tese: Horas Extras &amp; Intervalo Intrajornada
+                      </p>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                        Prova Forte (3/4)
+                      </span>
+                    </div>
+                    {[
+                      {
+                        req: 'Invalidade do controle de ponto (Súmula 338 TST)',
+                        status: 'PROVADO',
+                        detail: 'Confissão do Preposto em 14:22 + Testemunha 1',
+                      },
+                      {
+                        req: 'Habitualidade do elastecimento após 18h',
+                        status: 'PROVADO',
+                        detail: 'Confirmado em 2 depoimentos convergentes',
+                      },
+                      {
+                        req: 'Supressão parcial do intervalo de almoço',
+                        status: 'PARCIAL',
+                        detail: 'Testemunha citou 35 min; conferir áudio 27:10',
+                      },
+                    ].map((row) => (
+                      <div
+                        key={row.req}
+                        className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#1F191C]">
+                            {row.req}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                              row.status === 'PROVADO'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {row.status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#5A4D52]">
+                          {row.detail}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeTab === 'docx' && (
+                  <div className="space-y-3 rounded-2xl border border-[#E5DEC9] bg-white p-4">
+                    <div className="flex items-center justify-between border-b border-[#EFEAE0] pb-2">
+                      <span className="font-mono text-[10.5px] font-semibold text-[#6B1D33]">
+                        CADERNO DE PROVA ORAL · ABNT A4
+                      </span>
+                      <span className="rounded bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-800 ring-1 ring-rose-200">
+                        SEGREDO DE JUSTIÇA
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 text-xs text-[#5A4D52]">
+                      <p className="font-semibold text-[#1F191C]">
+                        1. Quadro de Supervisão Humana
+                      </p>
+                      <p className="text-[11px]">
+                        • 4 de 5 citações conferidas manualmente no áudio; 1
+                        sinalizada com{' '}
+                        <span className="font-mono text-amber-800">
+                          [PENDENTE DE CONFERÊNCIA]
+                        </span>
+                        .
+                      </p>
+                      <p className="font-semibold text-[#1F191C] pt-1">
+                        2. Blocos exportados prontos para copiar na peça:
+                      </p>
+                      <p className="text-[11px]">
+                        Índice de Depoentes (com peso probatório CLT/CPC),
+                        Contradições Peças × Áudio, Matriz de Teses e Incidentes
+                        Processuais (contraditas e protestos).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 rounded-xl bg-[#F7F4EE] px-3 py-2 text-[11px] font-medium text-[#521426]">
+                      <FileDown className="h-4 w-4 text-[#6B1D33]" />
+                      Arquivo .docx nativo — abre direto no Microsoft Word e
+                      Google Docs.
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 4 Pilares */}
-      <section id="pilares" className="mx-auto max-w-6xl px-6 py-16">
+      {/* Como Funciona — 4 Passos */}
+      <section id="como-funciona" className="mx-auto max-w-6xl px-6 py-16">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            Contencioso Trabalhista e Cível
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B5893D]">
+            Fluxo de Trabalho Forense
           </p>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-            Construído para sustentar prova oral com segurança e conferência
-            humana.
+          <h2 className="font-editorial mt-2 text-3xl font-semibold text-[#1F191C]">
+            Do vídeo do PJe Mídias às Alegações Finais em 4 passos
           </h2>
         </div>
 
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          {PILLARS.map((pillar) => {
-            const Icon = pillar.icon;
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              step: '01',
+              icon: UploadCloud,
+              title: 'Suba Audiência + PDFs',
+              desc: 'Envie o vídeo/áudio (MP4, WebM, MP3, M4A, OGG) e anexe Inicial, Contestação e Saneamento. Sem robô na audiência.',
+            },
+            {
+              step: '02',
+              icon: Users,
+              title: 'Rotule Depoentes em 5s',
+              desc: 'Ouça uma amostra automática de 5 segundos de cada voz e atribua o papel jurídico (Juiz, Preposto, Testemunha, Informante).',
+            },
+            {
+              step: '03',
+              icon: Sparkles,
+              title: 'Cruze Provas & Confira',
+              desc: 'A IA mapeia contradições, confissões e matriz de teses com âncora exata. Ouça o trecho e marque como Conferida.',
+            },
+            {
+              step: '04',
+              icon: FileText,
+              title: 'Exporte Caderno .docx',
+              desc: 'Gere o Word formatado em A4 com carimbo de conferência humana, selo de Segredo de Justiça e citações prontas.',
+            },
+          ].map((item) => {
+            const Icon = item.icon;
             return (
               <div
-                key={pillar.title}
-                className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+                key={item.step}
+                className="oitiva-card-interactive rounded-2xl border border-[#E5DEC9] bg-white p-6"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950 text-white">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                <div className="flex items-center justify-between">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E]">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="font-mono text-xs font-bold text-[#B5893D]">
+                    {item.step}
+                  </span>
                 </div>
-                <h3 className="mt-4 text-base font-bold text-slate-950">
-                  {pillar.title}
+                <h3 className="font-editorial mt-4 text-lg font-semibold text-[#1F191C]">
+                  {item.title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  {pillar.description}
+                <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
+                  {item.desc}
                 </p>
               </div>
             );
@@ -206,97 +407,365 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Grade de Preços em BRL */}
-      <section id="precos" className="border-t border-slate-200/80 bg-white py-16">
+      {/* Preços Híbridos com Toggle */}
+      <section
+        id="planos"
+        className="border-y border-[#E5DEC9] bg-white py-16"
+      >
         <div className="mx-auto max-w-6xl px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              Preços Transparentes em Real (BRL)
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-              Comece grátis por 7 dias e escale com previsibilidade
-            </h2>
-          </div>
+          <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B5893D]">
+                Cobrança Híbrida e Transparente
+              </p>
+              <h2 className="font-editorial mt-2 text-3xl font-semibold text-[#1F191C]">
+                Assine por mês ou compre horas avulsas sem compromisso
+              </h2>
+              <p className="mt-2 max-w-xl text-sm text-[#5A4D52]">
+                Para quem faz poucas audiências no mês, pacotes pré-pagos valem
+                por 12 meses. Para bancas recorrentes, assinaturas reduzem o
+                custo por hora.
+              </p>
+            </div>
 
-          <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {PLANS.map((plan) => (
-              <div
-                key={plan.name}
-                className={`flex flex-col justify-between rounded-2xl border p-6 ${
-                  plan.popular
-                    ? 'border-slate-950 bg-slate-950 text-white shadow-xl'
-                    : 'border-slate-200 bg-[#f4f5f7]/60 text-slate-900'
+            {/* Toggle Assinatura Mensal vs Pacotes Avulsos */}
+            <div
+              role="tablist"
+              aria-label="Modalidade de contratação"
+              className="inline-flex rounded-xl border border-[#E5DEC9] bg-[#F7F4EE] p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pricingMode === 'monthly'}
+                onClick={() => setPricingMode('monthly')}
+                className={`oitiva-focus cursor-pointer rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  pricingMode === 'monthly'
+                    ? 'bg-[#6B1D33] text-white shadow-xs'
+                    : 'text-[#5A4D52] hover:text-[#1F191C]'
                 }`}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold">{plan.name}</h3>
-                    {plan.popular && (
-                      <span className="rounded-full bg-indigo-500 px-2.5 py-0.5 text-[10.5px] font-semibold text-white">
-                        Mais Popular
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className={`mt-1 text-xs ${
-                      plan.popular ? 'text-zinc-400' : 'text-slate-600'
-                    }`}
-                  >
-                    {plan.subtitle}
-                  </p>
-                  <div className="mt-5 flex items-baseline gap-1">
-                    <span className="font-mono text-3xl font-bold">
-                      {plan.price}
-                    </span>
-                    <span
-                      className={`text-xs ${
-                        plan.popular ? 'text-zinc-400' : 'text-slate-500'
-                      }`}
-                    >
-                      /mês
-                    </span>
-                  </div>
+                Assinatura Mensal
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pricingMode === 'packs'}
+                onClick={() => setPricingMode('packs')}
+                className={`oitiva-focus cursor-pointer rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  pricingMode === 'packs'
+                    ? 'bg-[#6B1D33] text-white shadow-xs'
+                    : 'text-[#5A4D52] hover:text-[#1F191C]'
+                }`}
+              >
+                Pacotes Avulsos (12 meses)
+              </button>
+            </div>
+          </div>
 
-                  <ul className="mt-5 space-y-2.5 text-xs">
-                    {plan.items.map((item) => (
-                      <li key={item} className="flex items-start gap-2">
-                        <Check
-                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                            plan.popular ? 'text-emerald-400' : 'text-indigo-600'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span
-                          className={
-                            plan.popular ? 'text-zinc-200' : 'text-slate-700'
-                          }
-                        >
-                          {item}
-                        </span>
-                      </li>
-                    ))}
+          {pricingMode === 'monthly' ? (
+            <div className="oitiva-fade-up mt-10 grid gap-6 lg:grid-cols-3">
+              {/* Trial */}
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-6">
+                <div>
+                  <span className="inline-flex rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#5A4D52] ring-1 ring-[#E5DEC9]">
+                    Teste Grátis · 7 dias
+                  </span>
+                  <h3 className="font-editorial mt-3 text-2xl font-semibold text-[#1F191C]">
+                    Trial Gratuito
+                  </h3>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-[#1F191C]">
+                      R$ 0
+                    </span>
+                    <span className="text-xs text-[#5A4D52]">/ 7 dias</span>
+                  </div>
+                  <ul className="mt-5 space-y-2 text-xs text-[#5A4D52]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      120 min (2h) de audiência real
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Processo Trabalhista Demo (TRT-15) incluso
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Exportação .docx completa para testar
+                    </li>
                   </ul>
                 </div>
-
                 <Link
                   to="/register"
-                  className={`mt-6 inline-flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
-                    plan.popular
-                      ? 'bg-white text-slate-950 hover:bg-zinc-100'
-                      : 'bg-slate-950 text-white hover:bg-slate-800'
-                  }`}
+                  className="oitiva-focus oitiva-press mt-6 inline-flex w-full items-center justify-center rounded-xl border border-[#6B1D33] bg-white px-4 py-2.5 text-xs font-semibold text-[#6B1D33] transition hover:bg-[#6B1D33] hover:text-white"
                 >
-                  Começar Trial de 7 dias
+                  Começar Grátis
                 </Link>
               </div>
-            ))}
-          </div>
+
+              {/* Escritório */}
+              <div className="relative flex flex-col justify-between rounded-2xl border-2 border-[#6B1D33] bg-white p-6 shadow-md">
+                <span className="absolute -top-3 right-5 rounded-full bg-[#B5893D] px-3 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white">
+                  Mais Popular
+                </span>
+                <div>
+                  <span className="inline-flex rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33]">
+                    Assinatura Mensal
+                  </span>
+                  <h3 className="font-editorial mt-3 text-2xl font-semibold text-[#1F191C]">
+                    Escritório
+                  </h3>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-[#1F191C]">
+                      R$ 247
+                    </span>
+                    <span className="text-xs text-[#5A4D52]">/ mês</span>
+                  </div>
+                  <p className="mt-1 text-xs text-[#6B1D33] font-medium">
+                    50h/mês (3.000 min) · até 5 usuários
+                  </p>
+                  <ul className="mt-5 space-y-2 text-xs text-[#5A4D52]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Segredo de Justiça + ACL por processo
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Cruzamento Multi-Vídeo × PDFs + Matriz de Teses
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Exportação .docx ilimitada + Recarga +10h por R$ 79
+                    </li>
+                  </ul>
+                </div>
+                <Link
+                  to="/register"
+                  className="oitiva-focus oitiva-press mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#6B1D33] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#521426]"
+                >
+                  Criar conta e assinar Escritório
+                </Link>
+              </div>
+
+              {/* Banca */}
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E5DEC9] bg-[#2B0F18] p-6 text-white">
+                <div>
+                  <span className="inline-flex rounded-full border border-[#C99D4E]/45 bg-[#C99D4E]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#EAD09B]">
+                    Alto Volume
+                  </span>
+                  <h3 className="font-editorial mt-3 text-2xl font-semibold text-white">
+                    Banca
+                  </h3>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-white">
+                      R$ 597
+                    </span>
+                    <span className="text-xs text-[#D6C3C9]">/ mês</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#E3C17A]">
+                    150h/mês (9.000 min) · até 15 usuários
+                  </p>
+                  <ul className="mt-5 space-y-2 text-xs text-[#E3D8DC]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#C99D4E]" />
+                      Modelo avançado / prioridade no cruzamento
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#C99D4E]" />
+                      Segredo de Justiça + Trilha de Auditoria completa
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#C99D4E]" />
+                      Retenção efêmera configurável por processo
+                    </li>
+                  </ul>
+                </div>
+                <Link
+                  to="/register"
+                  className="oitiva-focus-dark oitiva-press mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#C99D4E] px-4 py-2.5 text-xs font-semibold text-[#1F191C] transition hover:bg-[#D8AF63]"
+                >
+                  Criar conta e assinar Banca
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="oitiva-fade-up mt-10 grid gap-6 lg:grid-cols-3">
+              {/* Avulso 5h */}
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-6">
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#5A4D52] ring-1 ring-[#E5DEC9]">
+                    <Clock className="h-3 w-3 text-[#B5893D]" />
+                    Validade 12 meses
+                  </span>
+                  <h3 className="font-editorial mt-3 text-2xl font-semibold text-[#1F191C]">
+                    Avulso 5h
+                  </h3>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-[#1F191C]">
+                      R$ 59
+                    </span>
+                    <span className="text-xs text-[#5A4D52]">pagamento único</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#6B1D33]">
+                    300 minutos · sem mensalidade
+                  </p>
+                  <ul className="mt-5 space-y-2 text-xs text-[#5A4D52]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Ideal para 3 a 5 audiências avulsas
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Cruzamento PDF × Áudio + Exportação .docx
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Não expira todo mês (12 meses de uso)
+                    </li>
+                  </ul>
+                </div>
+                <Link
+                  to="/register"
+                  className="oitiva-focus oitiva-press mt-6 inline-flex w-full items-center justify-center rounded-xl border border-[#6B1D33] bg-white px-4 py-2.5 text-xs font-semibold text-[#6B1D33] transition hover:bg-[#6B1D33] hover:text-white"
+                >
+                  Comprar Pacote 5h
+                </Link>
+              </div>
+
+              {/* Pacote 15h */}
+              <div className="relative flex flex-col justify-between rounded-2xl border-2 border-[#6B1D33] bg-white p-6 shadow-md">
+                <span className="absolute -top-3 right-5 rounded-full bg-[#B5893D] px-3 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white">
+                  Melhor Custo Avulso
+                </span>
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33]">
+                    <Clock className="h-3 w-3" />
+                    Validade 12 meses
+                  </span>
+                  <h3 className="font-editorial mt-3 text-2xl font-semibold text-[#1F191C]">
+                    Pacote 15h
+                  </h3>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-[#1F191C]">
+                      R$ 149
+                    </span>
+                    <span className="text-xs text-[#5A4D52]">pagamento único</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#6B1D33]">
+                    900 minutos · menos de R$ 10/hora
+                  </p>
+                  <ul className="mt-5 space-y-2 text-xs text-[#5A4D52]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Ideal para pautas de instrução sazonais
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Todos os recursos forenses + Segredo de Justiça
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Acumula com recargas futuras
+                    </li>
+                  </ul>
+                </div>
+                <Link
+                  to="/register"
+                  className="oitiva-focus oitiva-press mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#6B1D33] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#521426]"
+                >
+                  Comprar Pacote 15h
+                </Link>
+              </div>
+
+              {/* Recarga Assinante */}
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-6">
+                <div>
+                  <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200">
+                    Exclusivo Assinantes
+                  </span>
+                  <h3 className="font-editorial mt-3 text-2xl font-semibold text-[#1F191C]">
+                    Recarga +10h
+                  </h3>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-[#1F191C]">
+                      R$ 79
+                    </span>
+                    <span className="text-xs text-[#5A4D52]">pagamento único</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#6B1D33]">
+                    600 minutos extras · R$ 7,90/hora
+                  </p>
+                  <ul className="mt-5 space-y-2 text-xs text-[#5A4D52]">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Usado automaticamente só se passar da franquia mensal
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Nunca trava uma pauta de fim de mês
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6F50]" />
+                      Validade de 12 meses
+                    </li>
+                  </ul>
+                </div>
+                <Link
+                  to="/register"
+                  className="oitiva-focus oitiva-press mt-6 inline-flex w-full items-center justify-center rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F191C] transition hover:border-[#6B1D33] hover:text-[#6B1D33]"
+                >
+                  Disponível após assinar
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
-      <footer className="border-t border-slate-200 bg-[#f4f5f7] py-8 text-center text-xs text-slate-500">
-        Plataforma de Auditoria e Produção de Prova Oral em Audiências
-        (Trabalhista e Cível) · Conformidade LGPD.
+      {/* Faixa de Confiança & Sigilo */}
+      <section className="mx-auto max-w-6xl px-6 py-14">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-[#3E1825] bg-[#2B0F18] p-8 text-white md:flex-row md:items-center">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#C99D4E]">
+              <ShieldCheck className="h-4 w-4" />
+              Conformidade Jurídica &amp; LGPD
+            </div>
+            <h2 className="font-editorial mt-2 text-2xl font-semibold text-white">
+              Projetada para o sigilo profissional da advocacia brasileira
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#E3D8DC]">
+              ACL por processo em Segredo de Justiça (Art. 189 CPC), trilha de
+              auditoria, retenção efêmera de mídia no S3, Deepgram com{' '}
+              <code>mip_opt_out=true</code> e supervisão humana explícita em
+              cada citação.
+            </p>
+          </div>
+          <Link
+            to="/seguranca"
+            className="oitiva-focus-dark oitiva-press inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#C99D4E]/50 bg-[#C99D4E]/15 px-5 py-3 text-xs font-semibold text-[#EAD09B] transition hover:bg-[#C99D4E] hover:text-[#1F191C]"
+          >
+            <UserCheck className="h-4 w-4" />
+            Ler Política de Segurança &amp; Sigilo
+          </Link>
+        </div>
+      </section>
+
+      {/* Rodapé */}
+      <footer className="border-t border-[#E5DEC9] bg-white py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 text-xs text-[#5A4D52] sm:flex-row">
+          <OitivaLogo variant="dark" size="sm" />
+          <div className="flex flex-wrap items-center gap-5">
+            <Link to="/seguranca" className="hover:text-[#6B1D33] hover:underline">
+              Segurança &amp; Sigilo (LGPD / OAB)
+            </Link>
+            <Link to="/login" className="hover:text-[#6B1D33] hover:underline">
+              Entrar
+            </Link>
+            <Link to="/register" className="hover:text-[#6B1D33] hover:underline">
+              Criar conta
+            </Link>
+          </div>
+        </div>
       </footer>
     </div>
   );

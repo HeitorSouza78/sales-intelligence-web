@@ -9,6 +9,7 @@ import {
   createBillingPortalSession,
   createCase,
   createCheckoutSession,
+  createCreditPackCheckout,
   createOrganizationInvite,
   createPlaybook,
   createRoleplaySession,
@@ -19,6 +20,7 @@ import {
   deleteWebhook,
   disconnectCalendar,
   dispatchMeetingBot,
+  exportCaseDocx,
   fetchAccounts,
   fetchActions,
   fetchBillingStatus,
@@ -63,6 +65,7 @@ import {
   reviewMeetingCitation,
   revokeOrganizationInvite,
   runCaseAnalysis,
+  seedDemoCase,
   sendRoleplayMessage,
   syncCalendar,
   testWebhook,
@@ -1580,5 +1583,68 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
       verified: true,
     });
     expect(rev.review.verified).toBe(true);
+  });
+
+  it('Fase 4 Jurídico: exportCaseDocx extrai filename do Content-Disposition e seedDemoCase chama POST /cases/seed-demo', async () => {
+    setAccessToken('access-legal-f4');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+        status: 200,
+        headers: {
+          'Content-Type':
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'Content-Disposition':
+            'attachment; filename="caderno-prova-0010842-77.2026.5.15.0042.docx"',
+        },
+      }),
+    );
+    const exported = await exportCaseDocx('case-1', {
+      onlyVerifiedFindings: false,
+      includeFullTranscript: true,
+    });
+    expect(exported.fileName).toBe(
+      'caderno-prova-0010842-77.2026.5.15.0042.docx',
+    );
+    expect(exported.blob.size).toBe(4);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/cases/case-1/export-docx',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ caseId: 'case-demo-1', created: true }),
+    );
+    const seeded = await seedDemoCase();
+    expect(seeded).toEqual({ caseId: 'case-demo-1', created: true });
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/cases/seed-demo');
+  });
+
+  it('Fase 5 Oitiva: createCreditPackCheckout envia POST /billing/checkout-pack e trata 400 amigavelmente', async () => {
+    setAccessToken('access-oitiva-f5');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ url: 'https://checkout.stripe.com/c/pay/cs_test_pack5h' }),
+    );
+    const checkout = await createCreditPackCheckout('PACK_5H');
+    expect(checkout.url).toContain('cs_test_pack5h');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/billing/checkout-pack',
+    );
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ packKey: 'PACK_5H' }),
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          message:
+            'A Recarga Assinante (+10h) é exclusiva para organizações com assinatura mensal ativa.',
+        },
+        400,
+      ),
+    );
+    await expect(createCreditPackCheckout('TOPUP_10H')).rejects.toThrow(
+      /assinatura mensal ativa/i,
+    );
   });
 });

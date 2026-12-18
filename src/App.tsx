@@ -9,6 +9,7 @@ import {
 import { AppShell } from './components/AppShell';
 import { ManagerRoute } from './components/ManagerRoute';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { LandingPage } from './pages/LandingPage';
@@ -38,10 +39,15 @@ const ShareAudioPage = lazy(() =>
 const TeamPage = lazy(() =>
   import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })),
 );
+const SecurityPrivacyPage = lazy(() =>
+  import('./pages/SecurityPrivacyPage').then((m) => ({
+    default: m.SecurityPrivacyPage,
+  })),
+);
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-[40vh] items-center justify-center text-xs font-medium text-slate-500">
+    <div className="flex min-h-[40vh] items-center justify-center text-xs font-medium text-[#5A4D52]">
       Carregando módulo...
     </div>
   );
@@ -57,7 +63,7 @@ function MeetingDetailPage() {
 
 /**
  * Rota Raiz Inteligente (/):
- * - Deslogado: renderiza a Landing Page pública.
+ * - Deslogado: renderiza a Landing Page pública da Oitiva.
  * - Logado: redireciona para o Dossiê de Processos (/cases) dentro do AppShell.
  */
 function SmartRootRoute() {
@@ -65,8 +71,8 @@ function SmartRootRoute() {
 
   if (isBootstrapping) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-xs font-medium text-zinc-400">
-        Carregando plataforma...
+      <div className="flex min-h-screen items-center justify-center bg-[#2B0F18] text-xs font-medium text-[#E3D8DC]">
+        Carregando Oitiva...
       </div>
     );
   }
@@ -81,40 +87,43 @@ function SmartRootRoute() {
 export function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            {/* Links públicos sem autenticação desativados por política de sigilo processual */}
-            <Route
-              path="/approve/:token"
-              element={<Navigate to="/login" replace />}
-            />
+      <ToastProvider>
+        <AuthProvider>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/seguranca" element={<SecurityPrivacyPage />} />
+              {/* Links públicos sem autenticação desativados por política de sigilo processual */}
+              <Route
+                path="/approve/:token"
+                element={<Navigate to="/login" replace />}
+              />
 
-            {/* Rota raiz inteligente: Landing pública se deslogado, Processos se logado */}
-            <Route path="/" element={<SmartRootRoute />}>
-              <Route index element={<Navigate to="/cases" replace />} />
-            </Route>
+              {/* Rota raiz inteligente: Landing pública se deslogado, Processos se logado */}
+              <Route path="/" element={<SmartRootRoute />}>
+                <Route index element={<Navigate to="/cases" replace />} />
+              </Route>
 
-            <Route element={<ProtectedRoute />}>
-              <Route element={<AppShell />}>
-                <Route path="/cases" element={<CasesPage />} />
-                <Route path="/cases/:id" element={<CaseDetailPage />} />
-                <Route path="/meetings" element={<MeetingsListPage />} />
-                <Route path="/meetings/:id" element={<MeetingDetailPage />} />
-                <Route path="/share-audio" element={<ShareAudioPage />} />
-                <Route element={<ManagerRoute />}>
-                  <Route path="/team" element={<TeamPage />} />
-                  <Route path="/billing" element={<BillingPage />} />
+              <Route element={<ProtectedRoute />}>
+                <Route element={<AppShell />}>
+                  <Route path="/cases" element={<CasesPage />} />
+                  <Route path="/cases/:id" element={<CaseDetailPage />} />
+                  <Route path="/meetings" element={<MeetingsListPage />} />
+                  <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+                  <Route path="/share-audio" element={<ShareAudioPage />} />
+                  <Route element={<ManagerRoute />}>
+                    <Route path="/team" element={<TeamPage />} />
+                    <Route path="/billing" element={<BillingPage />} />
+                  </Route>
                 </Route>
               </Route>
-            </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </AuthProvider>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </AuthProvider>
+      </ToastProvider>
     </BrowserRouter>
   );
 }

@@ -1892,7 +1892,39 @@ export interface BillingPlanCatalogItem {
   highlights: string[];
 }
 
+export type CreditPackKey = 'PACK_5H' | 'PACK_15H' | 'TOPUP_10H';
+
+export interface CreditPackCatalogItem {
+  key: CreditPackKey;
+  name: string;
+  tagline: string;
+  minutes: number;
+  hoursLabel: string;
+  priceBrl: number;
+  amountCentsBrl: number;
+  validityMonths: number;
+  maxUsers: number | null;
+  subscribersOnly: boolean;
+  popular?: boolean;
+  highlights: string[];
+  configured: boolean;
+}
+
+export interface CreditLedgerEntry {
+  id: string;
+  type: 'PACK_PURCHASE' | 'USAGE_DEBIT' | 'MANUAL_ADJUSTMENT' | 'EXPIRATION';
+  packKey: string | null;
+  minutesDelta: number;
+  balanceAfter: number;
+  amountCentsBrl: number | null;
+  meetingId: string | null;
+  description: string;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
 export interface BillingStatusResponse {
+  brandName?: string;
   plan: UserPlan;
   planName: string;
   subscriptionStatus: SubscriptionStatus;
@@ -1903,6 +1935,11 @@ export interface BillingStatusResponse {
   cancelAtPeriodEnd: boolean;
   hasStripeCustomer: boolean;
   stripeConfigured: boolean;
+  pixEnabled?: boolean;
+  monthlyMinutesUsed?: number;
+  monthlyMinutesLimit?: number;
+  creditMinutesBalance?: number;
+  creditMinutesExpiresAt?: string | null;
   usage: {
     uploadMinutes: number;
     botMinutes: number;
@@ -1920,6 +1957,9 @@ export interface BillingStatusResponse {
   };
   features: BillingPlanFeatures;
   catalog: BillingPlanCatalogItem[];
+  subscriptionPlans?: BillingPlanCatalogItem[];
+  creditPacks?: CreditPackCatalogItem[];
+  creditHistory?: CreditLedgerEntry[];
   observability?: BillingObservability | null;
 }
 
@@ -1949,6 +1989,28 @@ export async function createCheckoutSession(
   }
   if (!res.ok) {
     throw new Error('Não foi possível iniciar o checkout do plano selecionado.');
+  }
+  return res.json() as Promise<{ url: string }>;
+}
+
+export async function createCreditPackCheckout(
+  packKey: CreditPackKey,
+): Promise<{ url: string }> {
+  const res = await authFetch('/billing/checkout-pack', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ packKey }),
+  });
+  if (res.status === 503 || res.status === 400 || res.status === 403) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'O checkout do pacote de horas ainda não está disponível neste ambiente.',
+      ),
+    );
+  }
+  if (!res.ok) {
+    throw new Error('Não foi possível iniciar a compra do pacote de horas.');
   }
   return res.json() as Promise<{ url: string }>;
 }
@@ -2812,6 +2874,7 @@ export interface LegalCaseListItem {
   clientPartyName: string | null;
   notes: string | null;
   isSecretJustice: boolean;
+  isDemo?: boolean;
   mediaRetentionPolicy: MediaRetentionPolicy;
   createdAt: string;
   updatedAt: string;
@@ -3606,4 +3669,63 @@ export async function reviewCaseAnalysisFinding(
     review: FindingReviewEntry;
     findingReviews: FindingReviewsMap;
   }>;
+}
+
+// ─── Fase 4: Exportação Forense (.docx) & Processo Trabalhista Demo ───
+
+export interface ExportCaseDocxOptions {
+  analysisId?: string;
+  onlyVerifiedFindings?: boolean;
+  includeDocumentContradictions?: boolean;
+  includeWitnessContradictions?: boolean;
+  includeThesisMatrix?: boolean;
+  includeIncidents?: boolean;
+  includeFullTranscript?: boolean;
+  onlyReviewedSegments?: boolean;
+}
+
+export async function exportCaseDocx(
+  caseId: string,
+  options: ExportCaseDocxOptions = {},
+): Promise<{ blob: Blob; fileName: string }> {
+  const res = await authFetch(
+    `/cases/${encodeURIComponent(caseId)}/export-docx`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(options),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível gerar o Caderno de Prova (.docx).',
+      ),
+    );
+  }
+
+  const disposition = res.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const fileName = match?.[1]?.trim() || 'caderno-prova.docx';
+  const blob = await res.blob();
+  return { blob, fileName };
+}
+
+export async function seedDemoCase(): Promise<{
+  caseId: string;
+  created: boolean;
+}> {
+  const res = await authFetch('/cases/seed-demo', {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível carregar o Processo Demo (TRT-15).',
+      ),
+    );
+  }
+  return res.json() as Promise<{ caseId: string; created: boolean }>;
 }

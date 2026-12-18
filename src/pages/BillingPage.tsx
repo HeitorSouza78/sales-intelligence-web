@@ -1,139 +1,130 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  Activity,
+  AlertCircle,
   AlertTriangle,
-  Bot,
+  ArrowUpRight,
   Check,
   CheckCircle2,
+  Clock,
+  Coins,
   CreditCard,
   Crown,
   ExternalLink,
-  RefreshCw,
+  History,
+  Loader2,
   ShieldCheck,
   Sparkles,
-  Swords,
-  Upload,
   Users,
 } from 'lucide-react';
 import {
   type BillingStatusResponse,
+  type CreditPackKey,
+  type PaidPlanCode,
   createBillingPortalSession,
   createCheckoutSession,
+  createCreditPackCheckout,
   fetchBillingStatus,
-  type PaidPlanCode,
-  type SubscriptionStatus,
   updateOrganizationPrivacy,
 } from '../services/api';
+import { useToast } from '../components/ui/ToastProvider';
 
-const SUBSCRIPTION_STATUS_META: Record<
-  SubscriptionStatus,
-  { label: string; badgeClass: string }
-> = {
-  ACTIVE: {
-    label: 'Ativo',
-    badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-  },
-  TRIALING: {
-    label: 'Trial (7 dias)',
-    badgeClass: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
-  },
-  PAST_DUE: {
-    label: 'Pagamento Pendente',
-    badgeClass: 'bg-amber-50 text-amber-800 ring-amber-600/20',
-  },
-  CANCELED: {
-    label: 'Cancelado',
-    badgeClass: 'bg-rose-50 text-rose-700 ring-rose-600/20',
-  },
-  EXPIRED: {
-    label: 'Expirado',
-    badgeClass: 'bg-rose-50 text-rose-700 ring-rose-600/20',
-  },
-};
-
-function formatMinutesAsHours(minutes: number): string {
-  const safe = Math.max(0, Math.round(minutes));
-  const h = Math.floor(safe / 60);
-  const m = safe % 60;
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${String(m).padStart(2, '0')}m`;
+function formatHoursAndMinutes(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (hours === 0) return `${mins} min`;
+  if (mins === 0) return `${hours}h`;
+  return `${hours}h ${mins}min`;
 }
 
-function formatDatePtBr(iso: string | null): string {
+function formatDateBr(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('pt-BR', {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('pt-BR', {
     day: '2-digit',
-    month: 'short',
+    month: '2-digit',
     year: 'numeric',
   });
 }
 
-function UsageBar({
-  label,
-  icon,
-  usedLabel,
-  limitLabel,
-  percent,
-  lockedBadge,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  usedLabel: string;
-  limitLabel: string;
-  percent: number;
-  lockedBadge?: string;
-}) {
-  const clamped = Math.min(100, Math.max(0, Math.round(percent)));
-  const barColor =
-    clamped >= 90
-      ? 'bg-rose-500'
-      : clamped >= 75
-        ? 'bg-amber-500'
-        : 'bg-indigo-600';
+function formatBrl(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+}
 
-  return (
-    <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-          {icon}
-          <span>{label}</span>
-        </div>
-        {lockedBadge ? (
-          <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700">
-            {lockedBadge}
-          </span>
-        ) : (
-          <span className="font-mono text-xs font-semibold tabular-nums text-slate-900">
-            {usedLabel}{' '}
-            <span className="font-normal text-slate-500">/ {limitLabel}</span>
-          </span>
-        )}
-      </div>
-      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-        <div
-          className={`h-full rounded-full transition-all duration-500 ${lockedBadge ? 'bg-slate-300' : barColor}`}
-          style={{ width: lockedBadge ? '0%' : `${clamped}%` }}
-        />
-      </div>
-    </div>
-  );
+function progressPercent(used: number, limit: number): number {
+  if (limit <= 0) return used > 0 ? 100 : 0;
+  return Math.min(100, Math.round((used / limit) * 100));
+}
+
+function subscriptionBadge(status: BillingStatusResponse['subscriptionStatus']) {
+  switch (status) {
+    case 'ACTIVE':
+      return {
+        label: 'Assinatura ativa',
+        classes: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+      };
+    case 'TRIALING':
+      return {
+        label: 'Período de teste (Trial)',
+        classes: 'bg-[#FBF6EB] text-[#6B1D33] ring-[#B5893D]/40',
+      };
+    case 'PAST_DUE':
+      return {
+        label: 'Pagamento pendente',
+        classes: 'bg-rose-50 text-rose-800 ring-rose-600/20',
+      };
+    case 'CANCELED':
+      return {
+        label: 'Cancelada',
+        classes: 'bg-[#F3EFE6] text-[#5A4D52] ring-[#D4CBB8]',
+      };
+    default:
+      return {
+        label: 'Trial expirado',
+        classes: 'bg-amber-50 text-amber-900 ring-amber-600/25',
+      };
+  }
 }
 
 export function BillingPage() {
-  const [searchParams] = useSearchParams();
+  const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const checkoutParam = searchParams.get('checkout');
+  const packParam = searchParams.get('pack');
 
   const [status, setStatus] = useState<BillingStatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [checkoutPlanLoading, setCheckoutPlanLoading] =
+    useState<PaidPlanCode | null>(null);
+  const [checkoutPackLoading, setCheckoutPackLoading] =
+    useState<CreditPackKey | null>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [pendingPlan, setPendingPlan] = useState<PaidPlanCode | null>(null);
-  const [isOpeningPortal, setIsOpeningPortal] = useState(false);
-  const [isSavingPrivacy, setIsSavingPrivacy] = useState(false);
-  const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
+  const [savingRetention, setSavingRetention] = useState(false);
+
+  const loadStatus = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await fetchBillingStatus();
+      setStatus(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível carregar os dados de plano e créditos.',
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -144,8 +135,14 @@ export function BillingPage() {
           setError(null);
         }
       })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível carregar os dados de plano e créditos.',
+          );
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -155,530 +152,656 @@ export function BillingPage() {
     };
   }, []);
 
-  const handleSubscribe = async (plan: PaidPlanCode) => {
-    setPendingPlan(plan);
+  const handleCheckoutPlan = async (plan: PaidPlanCode) => {
     setActionError(null);
+    setCheckoutPlanLoading(plan);
     try {
       const { url } = await createCheckoutSession(plan);
       window.location.assign(url);
     } catch (err) {
-      setActionError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Não foi possível iniciar o checkout.',
-      );
-      setPendingPlan(null);
+          : 'Não foi possível iniciar o checkout da assinatura.';
+      setActionError(msg);
+      showToast(msg, 'error');
+      setCheckoutPlanLoading(null);
+    }
+  };
+
+  const handleCheckoutPack = async (packKey: CreditPackKey) => {
+    setActionError(null);
+    setCheckoutPackLoading(packKey);
+    try {
+      const { url } = await createCreditPackCheckout(packKey);
+      window.location.assign(url);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível iniciar a compra do pacote de horas.';
+      setActionError(msg);
+      showToast(msg, 'error');
+      setCheckoutPackLoading(null);
     }
   };
 
   const handleOpenPortal = async () => {
-    setIsOpeningPortal(true);
     setActionError(null);
+    setPortalLoading(true);
     try {
       const { url } = await createBillingPortalSession();
       window.location.assign(url);
     } catch (err) {
-      setActionError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Não foi possível abrir o portal de faturamento.',
-      );
-      setIsOpeningPortal(false);
+          : 'Não foi possível abrir o portal Stripe.';
+      setActionError(msg);
+      showToast(msg, 'error');
+      setPortalLoading(false);
     }
   };
 
-  const handleUpdatePrivacy = async (input: {
-    retentionDays?: 30 | 60 | 90;
-    acceptConsentPolicy?: boolean;
-  }) => {
-    setIsSavingPrivacy(true);
+  const handleRetentionChange = async (days: 30 | 60 | 90) => {
     setActionError(null);
-    setPrivacyNotice(null);
+    setSavingRetention(true);
     try {
-      const updated = await updateOrganizationPrivacy(input);
-      setStatus((prev) =>
-        prev && prev.observability
-          ? {
-              ...prev,
-              observability: {
-                ...prev.observability,
-                retentionDays: updated.retentionDays,
-                recordingConsentPolicyAcceptedAt:
-                  updated.recordingConsentPolicyAcceptedAt,
-              },
-            }
-          : prev,
-      );
-      setPrivacyNotice('Política de retenção e privacidade LGPD atualizada.');
+      await updateOrganizationPrivacy({ retentionDays: days });
+      await loadStatus();
+      showToast(`Retenção padrão atualizada para ${days} dias.`, 'success');
     } catch (err) {
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Não foi possível atualizar a política LGPD.',
+          : 'Não foi possível salvar a política de retenção.',
       );
     } finally {
-      setIsSavingPrivacy(false);
+      setSavingRetention(false);
     }
   };
 
-  const subMeta = status
-    ? SUBSCRIPTION_STATUS_META[status.subscriptionStatus]
-    : null;
+  const dismissCheckoutNotice = () => {
+    searchParams.delete('checkout');
+    searchParams.delete('pack');
+    setSearchParams(searchParams, { replace: true });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[45vh] items-center justify-center gap-2 text-sm text-[#5A4D52]">
+        <Loader2 className="h-4 w-4 animate-spin text-[#6B1D33]" />
+        Carregando plano, franquia e créditos pré-pagos...
+      </div>
+    );
+  }
+
+  if (error || !status) {
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
+        <p className="font-semibold">Erro ao carregar faturamento</p>
+        <p className="mt-1">{error ?? 'Resposta inválida do servidor.'}</p>
+        <button
+          type="button"
+          onClick={() => void loadStatus()}
+          className="oitiva-focus mt-3 cursor-pointer rounded-xl bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800"
+        >
+          Tentar novamente
+        </button>
+      </div>
+    );
+  }
+
+  const badge = subscriptionBadge(status.subscriptionStatus);
+  const monthlyUsed = status.monthlyMinutesUsed ?? status.usage.uploadMinutes;
+  const monthlyLimit =
+    status.monthlyMinutesLimit ?? status.limits.uploadMinutesPerCycle;
+  const monthlyPct = progressPercent(monthlyUsed, monthlyLimit);
+  const creditBalance = status.creditMinutesBalance ?? 0;
+  const creditExpiresAt = status.creditMinutesExpiresAt ?? null;
+  const subscriptionPlans = status.subscriptionPlans ?? status.catalog.filter((p) => p.code === 'GROWTH' || p.code === 'SCALE');
+  const creditPacks = status.creditPacks ?? [];
+  const creditHistory = status.creditHistory ?? [];
+  const isActiveSubscriber = status.subscriptionStatus === 'ACTIVE';
 
   return (
     <div className="space-y-8">
-      <header>
-        <div className="flex items-center gap-2">
-          <CreditCard className="h-6 w-6 text-indigo-600" aria-hidden="true" />
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
-            Plano &amp; Consumo
+      {/* Cabeçalho */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF6EB] px-3 py-1 text-xs font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#B5893D]/40">
+            <Crown className="h-3.5 w-3.5 text-[#B5893D]" aria-hidden="true" />
+            Oitiva · Cobrança Híbrida
+          </span>
+          <h1 className="font-editorial mt-2 text-3xl font-semibold tracking-tight text-[#1F191C]">
+            Plano, Franquia &amp; Créditos Pré-Pagos
           </h1>
+          <p className="mt-1 text-sm text-[#5A4D52]">
+            Consuma primeiro sua franquia mensal (ou Trial) e utilize pacotes de
+            horas com validade de 12 meses sempre que precisar.
+          </p>
         </div>
-        <p className="mt-1 text-sm text-slate-600">
-          Acompanhe o consumo da sua franquia de Upload MP4, Bot automático,
-          equipe e Roleplay IA, e gerencie sua assinatura Stripe.
-        </p>
-      </header>
 
+        {status.hasStripeCustomer && (
+          <button
+            type="button"
+            disabled={portalLoading}
+            onClick={() => void handleOpenPortal()}
+            className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#DDD5C7] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F191C] shadow-xs transition hover:border-[#6B1D33] hover:text-[#6B1D33] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {portalLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <CreditCard className="h-3.5 w-3.5 text-[#6B1D33]" />
+            )}
+            Gerenciar assinatura no Stripe
+            <ExternalLink className="h-3.5 w-3.5 text-[#8D8186]" />
+          </button>
+        )}
+      </div>
+
+      {/* Banners pós-checkout */}
       {checkoutParam === 'success' && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-          Assinatura confirmada! Seu novo plano e franquias já estão sendo
-          ativados automaticamente.
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+            <div>
+              <p className="font-semibold">
+                {packParam
+                  ? 'Compra de pacote de horas confirmada!'
+                  : 'Assinatura confirmada com sucesso!'}
+              </p>
+              <p className="mt-0.5 text-xs text-emerald-800">
+                {packParam
+                  ? 'Os minutos pré-pagos foram creditados na sua organização com validade de 12 meses.'
+                  : 'Seu plano mensal foi ativado e os novos limites já estão liberados.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissCheckoutNotice}
+            className="cursor-pointer text-xs font-semibold text-emerald-800 hover:underline"
+          >
+            Fechar
+          </button>
         </div>
       )}
 
       {checkoutParam === 'canceled' && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-          Checkout cancelado. Nenhuma cobrança foi realizada — você pode escolher
-          um plano quando estiver pronto.
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-        >
-          {error}
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-semibold">Checkout cancelado</p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Nenhuma cobrança foi realizada. Você pode escolher uma assinatura
+                ou pacote de horas quando preferir.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissCheckoutNotice}
+            className="cursor-pointer text-xs font-semibold text-amber-900 hover:underline"
+          >
+            Fechar
+          </button>
         </div>
       )}
 
       {actionError && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-medium text-rose-800"
         >
-          <AlertTriangle
-            className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
-            aria-hidden="true"
-          />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{actionError}</span>
         </div>
       )}
 
-      {isLoading || !status ? (
-        <div className="space-y-6">
-          <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {[1, 2, 3, 4].map((n) => (
-              <div
-                key={n}
-                className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white"
-              />
-            ))}
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* Card Plano Atual + Consumo do Ciclo */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <section className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Plano Atual
-                  </span>
-                  {subMeta && (
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${subMeta.badgeClass}`}
-                    >
-                      {subMeta.label}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-3 flex items-center gap-2">
-                  <Crown className="h-5 w-5 text-indigo-600" aria-hidden="true" />
-                  <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                    {status.planName}
-                  </h2>
-                </div>
-
-                <div className="mt-4 space-y-1.5 text-xs text-slate-600">
-                  {status.plan === 'TRIAL' && status.trialEndsAt ? (
-                    <p>
-                      Expira em{' '}
-                      <strong className="font-mono text-slate-900">
-                        {formatDatePtBr(status.trialEndsAt)}
-                      </strong>{' '}
-                      ({status.trialDaysRemaining ?? 0} dia(s) restante(s))
-                    </p>
-                  ) : status.currentPeriodEnd ? (
-                    <p>
-                      {status.cancelAtPeriodEnd
-                        ? 'Encerra em '
-                        : 'Renovação do ciclo em '}
-                      <strong className="font-mono text-slate-900">
-                        {formatDatePtBr(status.currentPeriodEnd)}
-                      </strong>
-                    </p>
-                  ) : (
-                    <p>Ciclo mensal ativo com renovação automática.</p>
-                  )}
-
-                  {status.features.enterpriseModel && (
-                    <p className="inline-flex items-center gap-1 font-medium text-violet-700">
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                      IA Enterprise (Claude Sonnet 4.5) ativa
-                    </p>
-                  )}
-                </div>
+      {/* 2 Cards de Saldo: Franquia Mensal + Créditos Pré-Pagos */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Card 1: Franquia Mensal / Trial */}
+        <section className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8D8186]">
+                1 · Franquia Mensal / Ciclo Atual
+              </p>
+              <div className="mt-1 flex items-center gap-2.5">
+                <h2 className="font-editorial text-2xl font-semibold text-[#1F191C]">
+                  {status.planName}
+                </h2>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${badge.classes}`}
+                >
+                  {badge.label}
+                </span>
               </div>
+            </div>
+            <div className="text-right text-xs text-[#5A4D52]">
+              {status.plan === 'TRIAL' && status.trialEndsAt ? (
+                <p>
+                  Expira em{' '}
+                  <strong className="text-[#1F191C]">
+                    {formatDateBr(status.trialEndsAt)}
+                  </strong>
+                </p>
+              ) : status.currentPeriodEnd ? (
+                <p>
+                  Renova em{' '}
+                  <strong className="text-[#1F191C]">
+                    {formatDateBr(status.currentPeriodEnd)}
+                  </strong>
+                </p>
+              ) : null}
+              <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px]">
+                <Users className="h-3 w-3 text-[#6B1D33]" />
+                {status.usage.seats} / {status.limits.maxUsers} usuário(s)
+              </p>
+            </div>
+          </div>
 
-              {status.hasStripeCustomer && (
+          <div className="mt-5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#1F191C]">
+                Horas de audiência consumidas
+              </span>
+              <span className="font-mono text-[#5A4D52]">
+                {formatHoursAndMinutes(monthlyUsed)} /{' '}
+                {formatHoursAndMinutes(monthlyLimit)} ({monthlyPct}%)
+              </span>
+            </div>
+            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#EFEAE0]">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  monthlyPct >= 90
+                    ? 'bg-rose-600'
+                    : monthlyPct >= 75
+                      ? 'bg-[#B5893D]'
+                      : 'bg-[#6B1D33]'
+                }`}
+                style={{ width: `${monthlyPct}%` }}
+              />
+            </div>
+            <p className="mt-2 text-[11px] text-[#5A4D52]">
+              O Processo Trabalhista Demo (TRT-15) nunca desconta minutos da sua
+              franquia.
+            </p>
+          </div>
+        </section>
+
+        {/* Card 2: Saldo de Créditos Pré-Pagos */}
+        <section className="rounded-2xl border border-[#3E1825] bg-[#2B0F18] p-6 text-white shadow-xs">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C99D4E]">
+                2 · Créditos Pré-Pagos (Validade 12 meses)
+              </p>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="font-mono text-3xl font-bold text-white">
+                  {formatHoursAndMinutes(creditBalance)}
+                </span>
+                <span className="text-xs text-[#D6C3C9]">disponíveis</span>
+              </div>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-[#C99D4E]">
+              <Coins className="h-5 w-5" aria-hidden="true" />
+            </span>
+          </div>
+
+          <div className="mt-5 space-y-1.5 text-xs text-[#E3D8DC]">
+            <p className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#C99D4E]" />
+              {creditBalance > 0 && creditExpiresAt
+                ? `Válidos até ${formatDateBr(creditExpiresAt)} (renova +12m a cada nova compra).`
+                : 'Compre um pacote avulso de 5h ou 15h sem precisar de assinatura mensal.'}
+            </p>
+            <p className="text-[11px] text-[#C7B5BC]">
+              Ordem de consumo automática: franquia mensal primeiro → créditos
+              pré-pagos apenas se exceder ou se não houver assinatura ativa.
+            </p>
+          </div>
+        </section>
+      </div>
+
+      {/* Seção A: Assinaturas Mensais (Escritório & Banca) */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="font-editorial text-2xl font-semibold text-[#1F191C]">
+            Assinaturas Mensais
+          </h2>
+          <p className="text-xs text-[#5A4D52]">
+            Melhor custo por hora para escritórios com pauta recorrente de
+            audiências trabalhistas e cíveis.
+          </p>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2">
+          {subscriptionPlans.map((plan) => {
+            const isCurrent =
+              status.plan === plan.code &&
+              status.subscriptionStatus === 'ACTIVE';
+            const paidCode = plan.code as PaidPlanCode;
+            const isLoadingThis = checkoutPlanLoading === paidCode;
+
+            return (
+              <div
+                key={plan.code}
+                className={`oitiva-card-interactive relative flex flex-col justify-between rounded-2xl border bg-white p-6 ${
+                  plan.popular
+                    ? 'border-[#6B1D33] ring-1 ring-[#6B1D33]/20'
+                    : 'border-[#E5DEC9]'
+                }`}
+              >
+                {plan.popular && (
+                  <span className="absolute -top-2.5 right-5 rounded-full bg-[#B5893D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    Mais Popular
+                  </span>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-editorial text-xl font-semibold text-[#1F191C]">
+                      {plan.name}
+                    </h3>
+                    {isCurrent && (
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                        Plano atual
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-1">
+                    <span className="font-mono text-3xl font-bold text-[#1F191C]">
+                      R$ {plan.priceMonthlyBrl}
+                    </span>
+                    <span className="text-xs text-[#5A4D52]">/mês</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#6B1D33]">
+                    {formatHoursAndMinutes(plan.uploadMinutesPerCycle)}/mês ·
+                    até {plan.maxUsers} usuários
+                  </p>
+
+                  <ul className="mt-4 space-y-2 text-xs text-[#5A4D52]">
+                    {plan.highlights.map((h) => (
+                      <li key={h} className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1F6F50]" />
+                        <span>{h}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
                 <button
                   type="button"
-                  disabled={isOpeningPortal}
-                  onClick={() => void handleOpenPortal()}
-                  className="mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
+                  disabled={isCurrent || isLoadingThis}
+                  onClick={() => void handleCheckoutPlan(paidCode)}
+                  className={`oitiva-focus oitiva-press mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isCurrent
+                      ? 'border border-[#E5DEC9] bg-[#F7F4EE] text-[#5A4D52]'
+                      : plan.popular
+                        ? 'bg-[#6B1D33] text-white hover:bg-[#521426]'
+                        : 'border border-[#6B1D33] bg-white text-[#6B1D33] hover:bg-[#6B1D33] hover:text-white'
+                  }`}
                 >
-                  {isOpeningPortal ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Abrindo portal...
-                    </>
+                  {isLoadingThis ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : isCurrent ? (
+                    'Assinatura ativa'
                   ) : (
                     <>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      Gerenciar Assinatura e Faturas
+                      Assinar {plan.name}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
                     </>
                   )}
                 </button>
-              )}
-            </section>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
-            {/* Consumo do Ciclo Atual */}
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-2">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-950">
-                  Consumo do Ciclo Atual
-                </h2>
-                {status.limits.maxMeetingsTotal !== null && (
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700">
-                    {status.usage.meetingsCount}/{status.limits.maxMeetingsTotal}{' '}
-                    reuniões no Trial
+      {/* Seção B: Pacotes de Horas Avulsos (Validade 12 meses) */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-editorial text-2xl font-semibold text-[#1F191C]">
+              Pacotes de Horas Pré-Pagos (Validade 12 meses)
+            </h2>
+            <p className="text-xs text-[#5A4D52]">
+              Pagamento único via Stripe{status.pixEnabled ? ' (Cartão ou Pix)' : ''}.
+              Sem renovação automática — use no seu ritmo durante 12 meses.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-3">
+          {creditPacks.map((pack) => {
+            const lockedForNonSubscribers =
+              pack.subscribersOnly && !isActiveSubscriber;
+            const isLoadingThis = checkoutPackLoading === pack.key;
+
+            return (
+              <div
+                key={pack.key}
+                className={`oitiva-card-interactive relative flex flex-col justify-between rounded-2xl border bg-white p-5 ${
+                  pack.popular
+                    ? 'border-[#B5893D] ring-1 ring-[#B5893D]/25'
+                    : 'border-[#E5DEC9]'
+                }`}
+              >
+                {pack.popular && (
+                  <span className="absolute -top-2.5 right-4 rounded-full bg-[#B5893D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    Mais Econômico
                   </span>
                 )}
-              </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <UsageBar
-                  label="Upload / Link MP4"
-                  icon={<Upload className="h-4 w-4 text-indigo-600" aria-hidden="true" />}
-                  usedLabel={formatMinutesAsHours(status.usage.uploadMinutes)}
-                  limitLabel={formatMinutesAsHours(
-                    status.limits.uploadMinutesPerCycle,
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-editorial text-lg font-semibold text-[#1F191C]">
+                      {pack.name}
+                    </h3>
+                    <span className="rounded-full bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#6B1D33]">
+                      {pack.hoursLabel}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-[#5A4D52]">{pack.tagline}</p>
+
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="font-mono text-2xl font-bold text-[#1F191C]">
+                      R$ {pack.priceBrl}
+                    </span>
+                    <span className="text-[11px] text-[#5A4D52]">
+                      pagamento único
+                    </span>
+                  </div>
+
+                  <ul className="mt-4 space-y-1.5 text-xs text-[#5A4D52]">
+                    {pack.highlights.map((h) => (
+                      <li key={h} className="flex items-start gap-1.5">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1F6F50]" />
+                        <span>{h}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={lockedForNonSubscribers || isLoadingThis}
+                  onClick={() => void handleCheckoutPack(pack.key)}
+                  className={`oitiva-focus oitiva-press mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                    lockedForNonSubscribers
+                      ? 'border border-[#E5DEC9] bg-[#F7F4EE] text-[#8D8186]'
+                      : 'bg-[#2B0F18] text-white hover:bg-[#521426]'
+                  }`}
+                >
+                  {isLoadingThis ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : lockedForNonSubscribers ? (
+                    'Exclusivo para assinantes'
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5 text-[#C99D4E]" />
+                      Comprar {pack.name}
+                    </>
                   )}
-                  percent={
-                    status.limits.uploadMinutesPerCycle > 0
-                      ? (status.usage.uploadMinutes /
-                          status.limits.uploadMinutesPerCycle) *
-                        100
-                      : 0
-                  }
-                />
-
-                <UsageBar
-                  label="Bot Automático"
-                  icon={<Bot className="h-4 w-4 text-indigo-600" aria-hidden="true" />}
-                  usedLabel={formatMinutesAsHours(status.usage.botMinutes)}
-                  limitLabel={formatMinutesAsHours(
-                    status.limits.botMinutesPerCycle,
-                  )}
-                  percent={
-                    status.limits.botMinutesPerCycle > 0
-                      ? (status.usage.botMinutes /
-                          status.limits.botMinutesPerCycle) *
-                        100
-                      : 0
-                  }
-                  lockedBadge={
-                    !status.features.bot ? 'Exclusivo planos pagos' : undefined
-                  }
-                />
-
-                <UsageBar
-                  label="Equipe (Assentos)"
-                  icon={<Users className="h-4 w-4 text-indigo-600" aria-hidden="true" />}
-                  usedLabel={String(status.usage.seats)}
-                  limitLabel={`${status.limits.maxUsers} usuário(s)`}
-                  percent={
-                    status.limits.maxUsers > 0
-                      ? (status.usage.seats / status.limits.maxUsers) * 100
-                      : 0
-                  }
-                />
-
-                <UsageBar
-                  label="Simulações de Roleplay"
-                  icon={<Swords className="h-4 w-4 text-indigo-600" aria-hidden="true" />}
-                  usedLabel={String(status.usage.roleplaySessions)}
-                  limitLabel={`${status.limits.roleplaySessionsPerCycle} sessões`}
-                  percent={
-                    status.limits.roleplaySessionsPerCycle > 0
-                      ? (status.usage.roleplaySessions /
-                          status.limits.roleplaySessionsPerCycle) *
-                        100
-                      : 0
-                  }
-                />
+                </button>
               </div>
-            </section>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Extrato de Créditos (CreditLedger) */}
+      <section className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+        <div className="flex items-center gap-2">
+          <History className="h-4 w-4 text-[#6B1D33]" aria-hidden="true" />
+          <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
+            Extrato de Créditos Pré-Pagos
+          </h2>
+        </div>
+
+        {creditHistory.length === 0 ? (
+          <p className="mt-3 text-xs text-[#5A4D52]">
+            Nenhuma movimentação de pacotes avulsos registrada ainda. Quando
+            você comprar um pacote ou consumir minutos excedentes, cada
+            lançamento aparecerá aqui com saldo auditável.
+          </p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E5DEC9] text-[11px] font-semibold uppercase tracking-wider text-[#8D8186]">
+                  <th className="py-2 pr-4">Data</th>
+                  <th className="py-2 pr-4">Descrição</th>
+                  <th className="py-2 pr-4">Movimento</th>
+                  <th className="py-2 pr-4">Saldo após</th>
+                  <th className="py-2">Validade</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFEAE0]">
+                {creditHistory.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="py-2.5 pr-4 font-mono text-[11px] text-[#5A4D52]">
+                      {formatDateBr(entry.createdAt)}
+                    </td>
+                    <td className="py-2.5 pr-4 font-medium text-[#1F191C]">
+                      {entry.description}
+                    </td>
+                    <td
+                      className={`py-2.5 pr-4 font-mono font-semibold ${
+                        entry.minutesDelta >= 0
+                          ? 'text-emerald-700'
+                          : 'text-[#6B1D33]'
+                      }`}
+                    >
+                      {entry.minutesDelta >= 0 ? '+' : ''}
+                      {entry.minutesDelta} min
+                    </td>
+                    <td className="py-2.5 pr-4 font-mono text-[#1F191C]">
+                      {formatHoursAndMinutes(entry.balanceAfter)}
+                    </td>
+                    <td className="py-2.5 font-mono text-[11px] text-[#5A4D52]">
+                      {formatDateBr(entry.expiresAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Governança, Kill-Switch & Retenção LGPD */}
+      {status.observability && (
+        <section className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6B1D33]">
+                <Activity className="h-4 w-4" />
+                Governança de IA, Custos &amp; LGPD
+              </div>
+              <h2 className="font-editorial mt-1 text-lg font-semibold text-[#1F191C]">
+                Telemetria de Uso &amp; Retenção de Mídia
+              </h2>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${
+                status.observability.processingPaused
+                  ? 'bg-rose-50 text-rose-800 ring-rose-300'
+                  : 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {status.observability.processingPaused
+                ? 'Kill-Switch: Pausado'
+                : 'Processamento IA Ativo'}
+            </span>
           </div>
 
-          {/* Grade de Planos (4 colunas) */}
-          <section className="space-y-4">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-950">
-                Planos Comerciais
-              </h2>
-              <p className="text-xs text-slate-500">
-                Escolha o plano ideal para o volume de reuniões e tamanho da sua
-                operação comercial.
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
+              <p className="text-[11px] font-medium text-[#5A4D52]">
+                Custo estimado IA no ciclo
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-[#1F191C]">
+                {formatBrl(status.observability.cycleCostBrlCents)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#5A4D52]">
+                Teto de segurança:{' '}
+                {formatBrl(status.observability.costCapBrlCents)} (
+                {progressPercent(
+                  status.observability.cycleCostBrlCents,
+                  status.observability.costCapBrlCents,
+                )}
+                %)
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
-              {status.catalog.map((planItem) => {
-                const code = planItem.code as PaidPlanCode;
-                const isCurrent = status.plan === code;
-                const isBusy = pendingPlan === code;
-                const currentPrice =
-                  status.catalog.find((c) => c.code === status.plan)
-                    ?.priceMonthlyBrl ?? 0;
-                const actionLabel = isCurrent
-                  ? 'Plano atual'
-                  : isBusy
-                    ? 'Redirecionando...'
-                    : status.plan === 'TRIAL'
-                      ? 'Assinar agora'
-                      : planItem.priceMonthlyBrl > currentPrice
-                        ? 'Fazer upgrade'
-                        : 'Trocar plano';
+            <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
+              <p className="text-[11px] font-medium text-[#5A4D52]">
+                Guardrails Anti-Alucinação
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-[#1F191C]">
+                {status.observability.totalDiscardedUnverifiedPromises}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#5A4D52]">
+                citações não ancoradas descartadas automaticamente
+              </p>
+            </div>
 
-                return (
-                  <div
-                    key={code}
-                    className={`relative flex flex-col justify-between rounded-2xl border p-6 shadow-xs transition ${
-                      planItem.popular
-                        ? 'border-indigo-500 bg-white ring-2 ring-indigo-500/15'
-                        : 'border-slate-200/90 bg-white'
+            <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
+              <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5A4D52]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#1F6F50]" />
+                Retenção padrão de mídia (LGPD)
+              </p>
+              <div className="mt-2 flex items-center gap-1.5">
+                {([30, 60, 90] as const).map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    disabled={savingRetention}
+                    onClick={() => void handleRetentionChange(days)}
+                    className={`oitiva-focus cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      status.observability?.retentionDays === days
+                        ? 'bg-[#6B1D33] text-white'
+                        : 'border border-[#E5DEC9] bg-white text-[#5A4D52] hover:border-[#6B1D33]'
                     }`}
                   >
-                    {planItem.popular && (
-                      <span className="absolute -top-3 left-5 inline-flex items-center rounded-full bg-indigo-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-xs">
-                        Mais Popular
-                      </span>
-                    )}
-
-                    <div>
-                      <h3 className="text-base font-semibold text-slate-950">
-                        {planItem.name}
-                      </h3>
-                      <div className="mt-3 flex items-baseline gap-1">
-                        <span className="font-mono text-3xl font-bold tracking-tight tabular-nums text-slate-950">
-                          R$ {planItem.priceMonthlyBrl}
-                        </span>
-                        <span className="text-xs font-medium text-slate-500">
-                          /mês
-                        </span>
-                      </div>
-
-                      <ul className="mt-5 space-y-2.5">
-                        {planItem.highlights.map((hl, idx) => (
-                          <li
-                            key={`${code}-hl-${idx}`}
-                            className="flex items-start gap-2 text-xs leading-relaxed text-slate-700"
-                          >
-                            <Check
-                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
-                              aria-hidden="true"
-                            />
-                            <span>{hl}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isCurrent || pendingPlan !== null}
-                      onClick={() => void handleSubscribe(code)}
-                      className={`mt-6 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
-                        isCurrent
-                          ? 'cursor-default border border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : 'cursor-pointer bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-50'
-                      }`}
-                    >
-                      {actionLabel}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Governança, Custos & LGPD (MANAGER) */}
-          {status.observability && (
-            <section
-              aria-label="Governança, Custos e LGPD"
-              className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs space-y-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck
-                    className="h-5 w-5 text-indigo-600"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <h2 className="text-base font-semibold text-slate-950">
-                      Governança, Custos &amp; LGPD
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Proteção automática de custos de IA, guardrails anti-alucinação e retenção de mídia.
-                    </p>
-                  </div>
-                </div>
-                {status.observability.processingPaused && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">
-                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                    Processamento pausado (Kill-Switch)
-                  </span>
-                )}
-              </div>
-
-              {status.observability.processingPaused &&
-                status.observability.processingPausedReason && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
-                  >
-                    {status.observability.processingPausedReason}
-                  </div>
-                )}
-
-              {privacyNotice && (
-                <div
-                  role="status"
-                  className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
-                >
-                  {privacyNotice}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Proteção de Gastos (Ciclo)
-                  </span>
-                  <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
-                    R${' '}
-                    {(status.observability.cycleCostBrlCents / 100).toFixed(2)}{' '}
-                    <span className="text-xs font-normal text-slate-500">
-                      / R${' '}
-                      {(status.observability.costCapBrlCents / 100).toFixed(2)}
-                    </span>
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Tempo Médio de Análise
-                  </span>
-                  <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-slate-950">
-                    {status.observability.avgTotalProcessingMs !== null
-                      ? `${(status.observability.avgTotalProcessingMs / 1000).toFixed(1)}s`
-                      : '—'}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Promessas Não Verificadas Bloqueadas
-                  </span>
-                  <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-emerald-700">
-                    {status.observability.totalDiscardedUnverifiedPromises}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  <label
-                    htmlFor="lgpd-retention-select"
-                    className="text-xs font-semibold text-slate-700"
-                  >
-                    Retenção de mídia (LGPD):
-                  </label>
-                  <select
-                    id="lgpd-retention-select"
-                    disabled={isSavingPrivacy}
-                    value={status.observability.retentionDays}
-                    onChange={(e) =>
-                      void handleUpdatePrivacy({
-                        retentionDays: Number(e.target.value) as 30 | 60 | 90,
-                      })
-                    }
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  >
-                    <option value={30}>30 dias</option>
-                    <option value={60}>60 dias</option>
-                    <option value={90}>90 dias (padrão)</option>
-                  </select>
-                </div>
-
-                {status.observability.recordingConsentPolicyAcceptedAt ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Política de aviso de gravação aceita em{' '}
-                    {formatDatePtBr(
-                      status.observability.recordingConsentPolicyAcceptedAt,
-                    )}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={isSavingPrivacy}
-                    onClick={() =>
-                      void handleUpdatePrivacy({ acceptConsentPolicy: true })
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    Registrar ciência da política LGPD
+                    {days}d
                   </button>
-                )}
+                ))}
               </div>
-            </section>
-          )}
-        </>
+              <p className="mt-1.5 text-[10.5px] text-[#5A4D52]">
+                Você também pode definir retenção efêmera individual por
+                processo.
+              </p>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );
