@@ -1,9 +1,6 @@
-import {
-  type ReactNode,
-  useEffect,
-  useState,
-} from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AudioLines,
   CheckCircle2,
@@ -13,6 +10,7 @@ import {
   Shield,
   ShieldCheck,
 } from 'lucide-react';
+import { AnimatedTabs } from './ui/AnimatedTabs';
 import { OitivaLogo } from './ui/OitivaLogo';
 
 interface AuthLayoutProps {
@@ -28,7 +26,6 @@ type FeatureId = 'contradiction' | 'speakers' | 'docx';
 interface PreviewScenario {
   id: FeatureId;
   selectorLabel: string;
-  selectorShort: string;
   headline: string;
   caseLabel: string;
   badge: string;
@@ -42,7 +39,6 @@ const SCENARIOS: PreviewScenario[] = [
   {
     id: 'contradiction',
     selectorLabel: 'Contradições',
-    selectorShort: 'Áudio × Peças',
     headline: 'Preposto contradiz Contestação (fls. 14)',
     caseLabel: 'TRT-15 · Processo 0010452-18.2025.5.15.0042',
     badge: 'Ancorada no áudio — conferir',
@@ -58,7 +54,6 @@ const SCENARIOS: PreviewScenario[] = [
   {
     id: 'speakers',
     selectorLabel: 'Depoentes',
-    selectorShort: 'Peso probatório',
     headline: 'Amostra de 5s + Rotulação por Papel Jurídico',
     caseLabel: 'Audiência de Instrução · 4 participantes',
     badge: 'Confissão possível (CLT)',
@@ -74,7 +69,6 @@ const SCENARIOS: PreviewScenario[] = [
   {
     id: 'docx',
     selectorLabel: 'Word (.docx)',
-    selectorShort: 'Caderno de Prova',
     headline: 'Alegações Finais com carimbo de conferência',
     caseLabel: 'Exportação Forense ABNT · A4',
     badge: 'Conferida por humano',
@@ -89,17 +83,8 @@ const SCENARIOS: PreviewScenario[] = [
   },
 ];
 
-const FEATURE_ICONS: Record<FeatureId, typeof Scale> = {
-  contradiction: Scale,
-  speakers: AudioLines,
-  docx: FileText,
-};
-
-const WAVE_BAR_HEIGHTS = [
-  36, 64, 48, 88, 60, 96, 52, 78, 42, 86, 68, 50, 90, 58, 74, 44,
-];
-
-const ROTATION_INTERVAL_MS = 5000;
+const WAVE_BAR_HEIGHTS = [36, 64, 48, 88, 60, 96, 52, 78, 42, 86];
+const ROTATION_INTERVAL_MS = 5500;
 
 export function AuthLayout({
   title,
@@ -108,7 +93,7 @@ export function AuthLayout({
   children,
   footer,
 }: AuthLayoutProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeId, setActiveId] = useState<FeatureId>('contradiction');
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
@@ -120,14 +105,19 @@ export function AuthLayout({
       return;
     }
 
+    const ids: FeatureId[] = ['contradiction', 'speakers', 'docx'];
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % SCENARIOS.length);
+      setActiveId((prev) => {
+        const nextIdx = (ids.indexOf(prev) + 1) % ids.length;
+        return ids[nextIdx];
+      });
     }, ROTATION_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
   }, [isPaused]);
 
-  const activeScenario = SCENARIOS[activeIndex];
+  const activeScenario =
+    SCENARIOS.find((s) => s.id === activeId) ?? SCENARIOS[0];
 
   const badgeClass =
     activeScenario.badgeTone === 'emerald'
@@ -142,24 +132,31 @@ export function AuthLayout({
       <aside className="relative hidden flex-col overflow-hidden border-r border-white/10 bg-[#2B0F18] px-8 py-8 text-white md:flex lg:px-12 lg:py-10 xl:px-14">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-28 -left-24 h-80 w-80 rounded-full bg-[#6B1D33]/45 blur-[110px]"
+          className="pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full bg-[#6B1D33]/50 blur-[120px]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 bottom-0 h-80 w-80 rounded-full bg-[#B5893D]/14 blur-[120px]"
+          className="pointer-events-none absolute right-0 bottom-0 h-80 w-80 rounded-full bg-[#C99D4E]/16 blur-[120px]"
         />
 
         {/* Topo */}
         <div className="relative z-10 flex items-center justify-between gap-4">
           <Link to="/" className="oitiva-focus-dark rounded-lg">
-            <OitivaLogo variant="light" showSubtitle subtitle="Auditoria de Prova Oral" />
+            <OitivaLogo
+              variant="light"
+              showSubtitle
+              subtitle="Auditoria de Prova Oral"
+            />
           </Link>
 
           <Link
             to="/seguranca"
             className="oitiva-focus-dark inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-medium text-[#EFEAE0] transition hover:border-[#C99D4E]/50 hover:bg-white/10"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-[#C99D4E]" aria-hidden="true" />
+            <ShieldCheck
+              className="h-3.5 w-3.5 text-[#C99D4E]"
+              aria-hidden="true"
+            />
             LGPD &amp; Segredo de Justiça
           </Link>
         </div>
@@ -183,7 +180,7 @@ export function AuthLayout({
             </p>
           </div>
 
-          {/* Showcase Interativo */}
+          {/* Showcase Interativo com AnimatedTabs */}
           <div
             className="space-y-3.5"
             onMouseEnter={() => setIsPaused(true)}
@@ -191,111 +188,101 @@ export function AuthLayout({
             onFocusCapture={() => setIsPaused(true)}
             onBlurCapture={() => setIsPaused(false)}
           >
-            <div
-              role="tablist"
-              aria-label="Recursos da Oitiva"
-              className="grid grid-cols-3 gap-2"
-            >
-              {SCENARIOS.map((scenario, idx) => {
-                const Icon = FEATURE_ICONS[scenario.id];
-                const isSelected = idx === activeIndex;
-                return (
-                  <button
-                    key={scenario.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setActiveIndex(idx)}
-                    className={`oitiva-focus-dark relative cursor-pointer overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
-                      isSelected
-                        ? 'border-[#C99D4E]/60 bg-white/[0.09] text-white shadow-xs'
-                        : 'border-white/10 bg-white/[0.03] text-[#CFC1C6] hover:border-white/20 hover:bg-white/[0.06] hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Icon
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          isSelected ? 'text-[#C99D4E]' : 'text-[#9F8C93]'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-xs font-semibold">
-                        {scenario.selectorLabel}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[#BBAAB0]">
-                      {scenario.selectorShort}
+            <AnimatedTabs<FeatureId>
+              ariaLabel="Recursos da Oitiva"
+              variant="dark"
+              fullWidth
+              size="sm"
+              layoutId="auth-preview-tabs"
+              value={activeId}
+              onChange={(next) => {
+                setActiveId(next);
+                setIsPaused(true);
+              }}
+              items={[
+                {
+                  id: 'contradiction',
+                  label: 'Contradições',
+                  icon: <Scale className="h-3.5 w-3.5 text-[#C99D4E]" />,
+                },
+                {
+                  id: 'speakers',
+                  label: 'Depoentes',
+                  icon: <AudioLines className="h-3.5 w-3.5 text-[#C99D4E]" />,
+                },
+                {
+                  id: 'docx',
+                  label: 'Word (.docx)',
+                  icon: <FileText className="h-3.5 w-3.5 text-[#C99D4E]" />,
+                },
+              ]}
+            />
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeScenario.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="rounded-2xl border border-white/14 bg-white/[0.05] p-5 backdrop-blur-md"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#C99D4E]">
+                      {activeScenario.caseLabel}
                     </p>
-                    {isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2px] bg-[#C99D4E]"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div
-              key={activeScenario.id}
-              className="oitiva-fade-up rounded-2xl border border-white/12 bg-white/[0.05] p-5 backdrop-blur-md"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#C99D4E]">
-                    {activeScenario.caseLabel}
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-white">
-                    {activeScenario.headline}
-                  </p>
-                </div>
-                <span
-                  className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
-                >
-                  {activeScenario.badge}
-                </span>
-              </div>
-
-              <blockquote className="mt-3.5 rounded-r-xl border-l-[3px] border-[#C99D4E] bg-black/20 px-3.5 py-2.5 text-xs italic leading-relaxed text-[#F5EFE4]">
-                {activeScenario.quote}
-              </blockquote>
-
-              <div className="mt-3.5 flex items-end justify-between gap-4">
-                <ul className="space-y-1.5">
-                  {activeScenario.highlights.map((line) => (
-                    <li
-                      key={line}
-                      className="flex items-center gap-2 text-xs text-[#E3D8DC]"
-                    >
-                      <CheckCircle2
-                        className="h-3.5 w-3.5 shrink-0 text-[#C99D4E]"
-                        aria-hidden="true"
-                      />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="hidden shrink-0 flex-col items-end lg:flex">
-                  <span className="font-mono text-[10px] text-[#C99D4E]">
-                    {activeScenario.audioDuration}
-                  </span>
-                  <div
-                    aria-hidden="true"
-                    className="mt-1.5 flex h-7 items-center gap-0.5"
+                    <p className="mt-1 text-sm font-semibold text-white">
+                      {activeScenario.headline}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
                   >
-                    {WAVE_BAR_HEIGHTS.slice(0, 10).map((h, i) => (
-                      <span
-                        key={i}
-                        className="w-1 rounded-full bg-[#C99D4E]/75"
-                        style={{ height: `${h}%` }}
-                      />
+                    {activeScenario.badge}
+                  </span>
+                </div>
+
+                <blockquote className="mt-3.5 rounded-r-xl border-l-[3px] border-[#C99D4E] bg-black/20 px-3.5 py-2.5 text-xs italic leading-relaxed text-[#F5EFE4]">
+                  {activeScenario.quote}
+                </blockquote>
+
+                <div className="mt-3.5 flex items-end justify-between gap-4">
+                  <ul className="space-y-1.5">
+                    {activeScenario.highlights.map((line) => (
+                      <li
+                        key={line}
+                        className="flex items-center gap-2 text-xs text-[#E3D8DC]"
+                      >
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 shrink-0 text-[#C99D4E]"
+                          aria-hidden="true"
+                        />
+                        <span>{line}</span>
+                      </li>
                     ))}
+                  </ul>
+
+                  <div className="hidden shrink-0 flex-col items-end lg:flex">
+                    <span className="font-mono text-[10px] text-[#C99D4E]">
+                      {activeScenario.audioDuration}
+                    </span>
+                    <div
+                      aria-hidden="true"
+                      className="mt-1.5 flex h-7 items-center gap-0.5"
+                    >
+                      {WAVE_BAR_HEIGHTS.map((h, i) => (
+                        <span
+                          key={i}
+                          className="w-1 rounded-full bg-[#C99D4E]/75"
+                          style={{ height: `${h}%` }}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
 
@@ -322,7 +309,7 @@ export function AuthLayout({
             </Link>
           </div>
 
-          <div className="rounded-2xl border border-[#E5DEC9] bg-white p-7 shadow-[0_1px_2px_rgba(43,15,24,0.04),0_14px_32px_-12px_rgba(43,15,24,0.1)] sm:p-8">
+          <div className="rounded-2xl border border-[#E5DEC9] bg-white p-7 shadow-[0_1px_2px_rgba(43,15,24,0.04),0_18px_40px_-14px_rgba(43,15,24,0.12)] sm:p-8">
             <nav
               aria-label="Alternar entre entrar e criar conta"
               className="mb-6 grid grid-cols-2 rounded-xl border border-[#E5DEC9] bg-[#F7F4EE] p-1"

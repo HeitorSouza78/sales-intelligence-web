@@ -28,6 +28,7 @@ import {
   fetchBillingStatus,
   updateOrganizationPrivacy,
 } from '../services/api';
+import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { useToast } from '../components/ui/ToastProvider';
 
 function formatHoursAndMinutes(totalMinutes: number): string {
@@ -487,30 +488,29 @@ export function BillingPage() {
             const isLoadingThis = checkoutPlanLoading === paidCode;
 
             return (
-              <div
+              <SpotlightCard
                 key={plan.code}
-                className={`oitiva-card-interactive relative flex flex-col justify-between rounded-2xl border bg-white p-6 ${
-                  plan.popular
-                    ? 'border-[#6B1D33] ring-1 ring-[#6B1D33]/20'
-                    : 'border-[#E5DEC9]'
-                }`}
+                selected={isCurrent || Boolean(plan.popular)}
+                className="flex flex-col justify-between p-6"
               >
-                {plan.popular && (
-                  <span className="absolute -top-2.5 right-5 rounded-full bg-[#B5893D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                    Mais Popular
-                  </span>
-                )}
-
                 <div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-editorial text-xl font-semibold text-[#1F191C]">
                       {plan.name}
                     </h3>
-                    {isCurrent && (
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                        Plano atual
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {plan.popular && (
+                        <span className="rounded-full bg-[#B5893D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                          Mais Popular
+                        </span>
+                      )}
+                      {isCurrent && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                          <Check className="h-3 w-3" />
+                          Plano atual
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="mt-2 flex items-baseline gap-1">
                     <span className="font-mono text-3xl font-bold text-[#1F191C]">
@@ -537,18 +537,21 @@ export function BillingPage() {
                   type="button"
                   disabled={isCurrent || isLoadingThis}
                   onClick={() => void handleCheckoutPlan(paidCode)}
-                  className={`oitiva-focus oitiva-press mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`oitiva-focus oitiva-press mt-6 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
                     isCurrent
-                      ? 'border border-[#E5DEC9] bg-[#F7F4EE] text-[#5A4D52]'
+                      ? 'cursor-default border border-emerald-200 bg-emerald-50 text-emerald-800'
                       : plan.popular
-                        ? 'bg-[#6B1D33] text-white hover:bg-[#521426]'
-                        : 'border border-[#6B1D33] bg-white text-[#6B1D33] hover:bg-[#6B1D33] hover:text-white'
+                        ? 'cursor-pointer bg-[#6B1D33] text-white hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60'
+                        : 'cursor-pointer border border-[#6B1D33] bg-white text-[#6B1D33] hover:bg-[#6B1D33] hover:text-white disabled:cursor-not-allowed disabled:opacity-60'
                   }`}
                 >
                   {isLoadingThis ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : isCurrent ? (
-                    'Assinatura ativa'
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Plano ativo
+                    </>
                   ) : (
                     <>
                       Assinar {plan.name}
@@ -556,7 +559,7 @@ export function BillingPage() {
                     </>
                   )}
                 </button>
-              </div>
+              </SpotlightCard>
             );
           })}
         </div>
@@ -583,28 +586,26 @@ export function BillingPage() {
             const isLoadingThis = checkoutPackLoading === pack.key;
 
             return (
-              <div
+              <SpotlightCard
                 key={pack.key}
-                className={`oitiva-card-interactive relative flex flex-col justify-between rounded-2xl border bg-white p-5 ${
-                  pack.popular
-                    ? 'border-[#B5893D] ring-1 ring-[#B5893D]/25'
-                    : 'border-[#E5DEC9]'
-                }`}
+                selected={Boolean(pack.popular)}
+                className="flex flex-col justify-between p-5"
               >
-                {pack.popular && (
-                  <span className="absolute -top-2.5 right-4 rounded-full bg-[#B5893D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                    Mais Econômico
-                  </span>
-                )}
-
                 <div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-editorial text-lg font-semibold text-[#1F191C]">
                       {pack.name}
                     </h3>
-                    <span className="rounded-full bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#6B1D33]">
-                      {pack.hoursLabel}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {pack.popular && (
+                        <span className="rounded-full bg-[#B5893D] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                          Mais Econômico
+                        </span>
+                      )}
+                      <span className="rounded-full bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#6B1D33]">
+                        {pack.hoursLabel}
+                      </span>
+                    </div>
                   </div>
                   <p className="mt-1 text-xs text-[#5A4D52]">{pack.tagline}</p>
 
@@ -648,7 +649,7 @@ export function BillingPage() {
                     </>
                   )}
                 </button>
-              </div>
+              </SpotlightCard>
             );
           })}
         </div>

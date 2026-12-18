@@ -164,12 +164,12 @@ export function RegisterPage() {
         )}
 
         {invitePreview && (
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-3 text-xs text-indigo-950">
-            <div className="flex items-center gap-2 font-semibold text-indigo-800">
-              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Convite de equipe verificado
+          <div className="rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-3.5 py-3 text-xs text-[#1F191C]">
+            <div className="flex items-center gap-2 font-semibold text-[#6B1D33]">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#B5893D]" aria-hidden="true" />
+              Convite do escritório verificado
             </div>
-            <p className="mt-1 leading-relaxed text-indigo-900">
+            <p className="mt-1 leading-relaxed text-[#521426]">
               Você foi convidado para entrar em{' '}
               <strong className="font-semibold">
                 {invitePreview.organizationName}

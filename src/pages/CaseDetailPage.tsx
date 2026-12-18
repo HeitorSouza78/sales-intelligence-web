@@ -482,7 +482,7 @@ export function CaseDetailPage() {
           <button
             type="button"
             onClick={() => setIsExportOpen(true)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+            className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#521426]"
           >
             <Download className="h-3.5 w-3.5" />
             Exportar Word (.docx)
@@ -503,11 +503,11 @@ export function CaseDetailPage() {
       <header className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           {caseDetail.cnjNumber && (
-            <span className="rounded-md bg-slate-950 px-2.5 py-1 font-mono text-xs font-semibold text-white">
+            <span className="rounded-md bg-[#2B0F18] px-2.5 py-1 font-mono text-xs font-semibold text-[#EAD09B]">
               {caseDetail.cnjNumber}
             </span>
           )}
-          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+          <span className="rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-xs font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#6B1D33]/20">
             {caseDetail.area === 'TRABALHISTA' ? 'Trabalhista' : caseDetail.area === 'CIVEL' ? 'Cível' : 'Outro'}
           </span>
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
@@ -601,7 +601,7 @@ export function CaseDetailPage() {
               onClick={() => setActiveTab(tab.id)}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
                 active
-                  ? 'bg-slate-950 text-white'
+                  ? 'bg-[#6B1D33] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -634,7 +634,7 @@ export function CaseDetailPage() {
                 setBatchConsent(false);
                 setIsBatchOpen(true);
               }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#521426]"
             >
               <UploadCloud className="h-3.5 w-3.5" />
               Enviar Vídeos / Áudios (Lote)
@@ -664,7 +664,7 @@ export function CaseDetailPage() {
                         )}
                         {m.mediaType === 'AUDIO' ? 'Áudio' : 'Vídeo MP4'}
                       </span>
-                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-700">
+                      <span className="rounded-full bg-[#FBF6EB] px-2 py-0.5 text-[10.5px] font-semibold text-[#6B1D33] ring-1 ring-[#DFC99B]">
                         {m.status}
                       </span>
                       {m.mediaPurgedAt && (
@@ -698,7 +698,7 @@ export function CaseDetailPage() {
                       {new Date(m.createdAt).toLocaleString('pt-BR')}
                     </p>
                   </div>
-                  <span className="inline-flex shrink-0 items-center rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700">
+                  <span className="inline-flex shrink-0 items-center rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-3 py-1.5 text-xs font-semibold text-[#6B1D33]">
                     Rotular &amp; Revisar →
                   </span>
                 </Link>
@@ -777,7 +777,7 @@ export function CaseDetailPage() {
               <button
                 type="submit"
                 disabled={!docFile || isUploadingPdf}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-50"
               >
                 {isUploadingPdf ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -984,7 +984,7 @@ export function CaseDetailPage() {
             {/* Membros com Acesso */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-950">
-                <Users className="h-4 w-4 text-indigo-600" />
+                <Users className="h-4 w-4 text-[#6B1D33]" />
                 Membros Autorizados ({caseDetail.members.length})
               </h2>
 
@@ -1045,7 +1045,7 @@ export function CaseDetailPage() {
                   <button
                     type="submit"
                     disabled={!newMemberUserId}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#6B1D33] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-50"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     Adicionar
@@ -1102,7 +1102,7 @@ export function CaseDetailPage() {
 
       {/* Modal Upload em Lote de Audiências */}
       {isBatchOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
           <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-950">
@@ -1119,7 +1119,7 @@ export function CaseDetailPage() {
             </div>
 
             <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center hover:border-indigo-400">
-              <UploadCloud className="h-7 w-7 text-indigo-600" />
+              <UploadCloud className="h-7 w-7 text-[#6B1D33]" />
               <span className="mt-2 text-xs font-semibold text-slate-800">
                 Selecione um ou múltiplos arquivos (.mp4, .webm, .mp3, .m4a,
                 .ogg, .opus, .wav)
@@ -1201,7 +1201,7 @@ export function CaseDetailPage() {
                 type="button"
                 disabled={isRunningBatch || batchFiles.length === 0}
                 onClick={() => void handleRunBatchUpload()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-50"
               >
                 {isRunningBatch && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Enviar {batchFiles.length} arquivo(s)
@@ -1229,7 +1229,7 @@ export function CaseDetailPage() {
 
       {/* Modal Excluir Processo */}
       {isDeleteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4">
           <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-xl">
             <h3 className="text-base font-bold text-rose-900">
               Excluir Processo Permanentemente (S3 + Banco)?

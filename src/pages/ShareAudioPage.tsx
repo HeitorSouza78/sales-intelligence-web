@@ -5,16 +5,23 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   FileAudio,
   Loader2,
   Mic,
   ShieldCheck,
-  UploadCloud,
+  Smartphone,
 } from 'lucide-react';
 import { PlanLimitBanner } from '../components/PlanLimitBanner';
+import { AnimatedTabs } from '../components/ui/AnimatedTabs';
+import { InteractiveDropzone } from '../components/ui/InteractiveDropzone';
+import { SpotlightCard } from '../components/ui/SpotlightCard';
+import { useToast } from '../components/ui/ToastProvider';
 import {
   confirmAudioUpload,
+  fetchCases,
+  type LegalCaseListItem,
   PlanLimitError,
   requestAudioUploadUrl,
   uploadVideoToS3,
@@ -25,6 +32,8 @@ const SHARED_AUDIO_KEY = '/__shared-audio__/latest';
 const MAX_AUDIO_SIZE_BYTES = 200 * 1024 * 1024;
 const VERBAL_CONSENT_SCRIPT =
   'Esta audiência ou entrevista está sendo registrada em áudio exclusivamente para fins de revisão processual e produção de prova sob sigilo profissional.';
+
+type AudioSourceOption = 'AUDIO_UPLOAD' | 'PHONE_CALL_AUDIO' | 'WHATSAPP_AUDIO';
 
 function inferAudioMimeType(file: File): string {
   const raw = (file.type || '').split(';')[0].trim().toLowerCase();
@@ -40,14 +49,15 @@ function inferAudioMimeType(file: File): string {
 
 export function ShareAudioPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
   const fromShare = searchParams.get('shared') === '1';
 
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
-  const [source, setSource] = useState<
-    'WHATSAPP_AUDIO' | 'PHONE_CALL_AUDIO' | 'AUDIO_UPLOAD'
-  >('WHATSAPP_AUDIO');
+  const [caseId, setCaseId] = useState('');
+  const [cases, setCases] = useState<LegalCaseListItem[]>([]);
+  const [source, setSource] = useState<AudioSourceOption>('AUDIO_UPLOAD');
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [scriptCopied, setScriptCopied] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -59,6 +69,18 @@ export function ShareAudioPage() {
   const [sharedLoadedNotice, setSharedLoadedNotice] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    fetchCases()
+      .then((list) => {
+        if (active) setCases(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!fromShare || !('caches' in window)) return;
     let active = true;
     caches
@@ -67,7 +89,8 @@ export function ShareAudioPage() {
         const cached = await cache.match(SHARED_AUDIO_KEY);
         if (!cached || !active) return;
         const blob = await cached.blob();
-        const encodedName = cached.headers.get('X-File-Name') || 'audio-whatsapp.ogg';
+        const encodedName =
+          cached.headers.get('X-File-Name') || 'audio-audiencia.ogg';
         const encodedTitle = cached.headers.get('X-Shared-Title') || '';
         const decodedName = decodeURIComponent(encodedName);
         const decodedTitle = decodeURIComponent(encodedTitle);
@@ -96,6 +119,7 @@ export function ShareAudioPage() {
         .writeText(VERBAL_CONSENT_SCRIPT)
         .then(() => {
           setScriptCopied(true);
+          showToast('Aviso verbal copiado para a área de transferência.', 'success');
           window.setTimeout(() => setScriptCopied(false), 2000);
         })
         .catch(() => undefined);
@@ -108,7 +132,9 @@ export function ShareAudioPage() {
     setPlanLimitError(null);
 
     if (!file) {
-      setError('Selecione ou compartilhe um arquivo de áudio (.mp3, .m4a, .ogg, .opus, .wav).');
+      setError(
+        'Selecione ou arraste um arquivo de áudio (.mp3, .m4a, .ogg, .opus, .wav).',
+      );
       return;
     }
     if (file.size > MAX_AUDIO_SIZE_BYTES) {
@@ -117,7 +143,7 @@ export function ShareAudioPage() {
     }
     if (!consentConfirmed) {
       setError(
-        'Confirme o aviso de gravação (LGPD) antes de enviar o áudio para análise.',
+        'Confirme o aviso de gravação e base legal (LGPD) antes de enviar o áudio.',
       );
       return;
     }
@@ -137,9 +163,10 @@ export function ShareAudioPage() {
         contentType: mimeType,
         source,
         recordingConsentConfirmed: true,
+        caseId: caseId || undefined,
       });
 
-      setStepLabel('Enviando áudio para nuvem...');
+      setStepLabel('Enviando áudio para nuvem criptografada...');
       await uploadVideoToS3(
         uploadData.uploadUrl,
         file,
@@ -147,9 +174,10 @@ export function ShareAudioPage() {
         uploadData.requiredHeaders,
       );
 
-      setStepLabel('Iniciando transcrição com diarização...');
+      setStepLabel('Iniciando transcrição com diarização jurídica...');
       await confirmAudioUpload(uploadData.meetingId);
 
+      showToast('Áudio enviado e em transcrição.', 'success');
       navigate(`/meetings/${uploadData.meetingId}`);
     } catch (err) {
       if (err instanceof PlanLimitError) {
@@ -168,199 +196,253 @@ export function ShareAudioPage() {
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-5 py-2">
-      <div className="flex items-center justify-between">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-950"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Voltar para Processos
-        </Link>
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#B5893D]/40">
-          <Mic className="h-3 w-3" aria-hidden="true" />
-          Upload Rápido de Áudio
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link
+            to="/cases"
+            className="oitiva-focus inline-flex items-center gap-1.5 rounded text-xs font-semibold text-[#5A4D52] transition hover:text-[#6B1D33]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Voltar para Processos
+          </Link>
+          <h1 className="font-editorial mt-2 text-3xl font-semibold tracking-tight text-[#1F191C]">
+            Upload Rápido de Áudio
+          </h1>
+          <p className="mt-1 text-sm text-[#5A4D52]">
+            Envie gravações de audiências em áudio, entrevistas com clientes ou
+            depoimentos gravados pelo celular com transcrição direta (bypass de
+            vídeo).
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF6EB] px-3 py-1 text-xs font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]">
+          <Mic className="h-3.5 w-3.5 text-[#B5893D]" aria-hidden="true" />
+          Pipeline Áudio-First Direto
         </span>
       </div>
 
-      <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
-        <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#1F191C]">
-          Enviar Áudio em 1 Toque
-        </h1>
-        <p className="mt-1 text-xs leading-relaxed text-[#5A4D52]">
-          Ideal para gravações de audiências em áudio (MP3, M4A, OGG, WAV),
-          entrevistas com clientes ou depoimentos gravados pelo celular.
-        </p>
+      {/* Layout 2 Colunas no Desktop */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Coluna Esquerda: Formulário */}
+        <SpotlightCard interactive={false} className="p-6 lg:col-span-8">
+          {sharedLoadedNotice && file && (
+            <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Áudio compartilhado recebido: <strong>{file.name}</strong> (
+                {(file.size / (1024 * 1024)).toFixed(2)} MB)
+              </span>
+            </div>
+          )}
 
-        {sharedLoadedNotice && file && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              Áudio compartilhado recebido: <strong>{file.name}</strong> (
-              {(file.size / (1024 * 1024)).toFixed(2)} MB)
-            </span>
-          </div>
-        )}
+          {planLimitError && (
+            <div className="mb-4">
+              <PlanLimitBanner error={planLimitError} />
+            </div>
+          )}
 
-        {planLimitError && (
-          <div className="mt-4">
-            <PlanLimitBanner error={planLimitError} />
-          </div>
-        )}
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{error}</span>
+            </div>
+          )}
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
-          {/* Arquivo */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-800">
-              Arquivo de áudio (.mp3, .m4a, .ogg, .opus, .wav)
-            </label>
-            <label className="mt-1.5 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center transition hover:border-indigo-400 hover:bg-indigo-50/30">
-              {file ? (
-                <>
-                  <FileAudio className="h-7 w-7 text-indigo-600" aria-hidden="true" />
-                  <p className="mt-2 text-xs font-semibold text-slate-900">
-                    {file.name}
-                  </p>
-                  <p className="font-mono text-[11px] text-slate-500">
-                    {(file.size / (1024 * 1024)).toFixed(2)} MB · Toque para trocar
-                  </p>
-                </>
-              ) : (
-                <>
-                  <UploadCloud className="h-7 w-7 text-slate-400" aria-hidden="true" />
-                  <p className="mt-2 text-xs font-semibold text-slate-800">
-                    Toque para selecionar o áudio
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Até 200 MB · WhatsApp, Gravador de Voz ou Ligação
-                  </p>
-                </>
-              )}
-              <input
-                type="file"
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
+            {/* InteractiveDropzone com pré-escuta */}
+            <div>
+              <span className="mb-2 block text-xs font-semibold text-[#1F191C]">
+                Arquivo de áudio (.mp3, .m4a, .ogg, .opus, .wav)
+              </span>
+              <InteractiveDropzone
+                inputId="share-audio-file"
+                file={file}
+                disabled={isSubmitting}
                 accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.webm"
-                className="sr-only"
-                onChange={(e) => {
-                  const picked = e.target.files?.[0] ?? null;
+                label="Arraste o áudio aqui ou clique para selecionar"
+                helperText="Até 200 MB · Pré-escuta instantânea antes do envio"
+                enableAudioPreview
+                onFileSelect={(picked) => {
                   setFile(picked);
                   if (picked && !title.trim()) {
                     setTitle(picked.name.replace(/\.[^.]+$/, ''));
                   }
                 }}
               />
-            </label>
-          </div>
-
-          {/* Origem */}
-          <div>
-            <span className="block text-xs font-semibold text-slate-800">
-              Origem da conversa
-            </span>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {[
-                { value: 'WHATSAPP_AUDIO' as const, label: 'WhatsApp' },
-                { value: 'PHONE_CALL_AUDIO' as const, label: 'Entrevista' },
-                { value: 'AUDIO_UPLOAD' as const, label: 'Audiência' },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setSource(opt.value)}
-                  className={`oitiva-focus oitiva-press cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
-                    source === opt.value
-                      ? 'border-[#6B1D33] bg-[#6B1D33] text-white'
-                      : 'border-[#E5DEC9] bg-white text-[#5A4D52] hover:bg-[#F7F4EE]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
             </div>
-          </div>
 
-          {/* Título opcional */}
-          <div>
-            <label
-              htmlFor="share-audio-title"
-              className="block text-xs font-semibold text-slate-800"
-            >
-              Título (opcional)
-            </label>
-            <input
-              id="share-audio-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: Depoimento da Testemunha — Processo TRT-15"
-              className="oitiva-focus mt-1 w-full rounded-xl border border-[#DDD5C7] bg-white px-3.5 py-2.5 text-sm text-[#1F191C] placeholder:text-[#998E92]"
-            />
-          </div>
-
-          {/* Aviso de Consentimento Sem Bot */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                Aviso de Consentimento (LGPD)
+            {/* Origem do áudio com AnimatedTabs */}
+            <div>
+              <span className="mb-2 block text-xs font-semibold text-[#1F191C]">
+                Origem do áudio
               </span>
-              <button
-                type="button"
-                onClick={handleCopyScript}
-                className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline"
-              >
-                {scriptCopied ? (
-                  <Check className="h-3 w-3 text-emerald-600" />
-                ) : (
-                  <Copy className="h-3 w-3" />
-                )}
-                {scriptCopied ? 'Script copiado' : 'Copiar script'}
-              </button>
-            </div>
-            <p className="mt-1.5 rounded-lg bg-white px-2.5 py-1.5 text-[11px] italic text-slate-600 ring-1 ring-slate-200/80">
-              “{VERBAL_CONSENT_SCRIPT}”
-            </p>
-            <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={consentConfirmed}
-                onChange={(e) => setConsentConfirmed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-950"
+              <AnimatedTabs<AudioSourceOption>
+                ariaLabel="Origem do áudio"
+                fullWidth
+                size="sm"
+                layoutId="share-audio-source"
+                value={source}
+                onChange={setSource}
+                items={[
+                  { id: 'AUDIO_UPLOAD', label: 'Audiência' },
+                  { id: 'PHONE_CALL_AUDIO', label: 'Entrevista / Cliente' },
+                  { id: 'WHATSAPP_AUDIO', label: 'Áudio WhatsApp' },
+                ]}
               />
-              <span>
-                Confirmo que os participantes foram avisados sobre a gravação
-                desta conversa.
-              </span>
-            </label>
-          </div>
+            </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="oitiva-focus oitiva-press inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {stepLabel || 'Enviando...'}
-              </>
-            ) : (
-              <>
-                <Mic className="h-4 w-4" aria-hidden="true" />
-                Analisar áudio
-              </>
-            )}
-          </button>
-        </form>
+            {/* Título + Vínculo opcional a Processo */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="share-audio-title"
+                  className="block text-xs font-semibold text-[#1F191C]"
+                >
+                  Título da gravação
+                </label>
+                <input
+                  id="share-audio-title"
+                  name="audioTitle"
+                  type="text"
+                  disabled={isSubmitting}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Ex.: Depoimento da Testemunha — TRT-15"
+                  className="oitiva-focus mt-1.5 h-10 w-full rounded-xl border border-[#DDD5C7] bg-white px-3.5 text-sm text-[#1F191C] placeholder:text-[#998E92]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="share-audio-case"
+                  className="block text-xs font-semibold text-[#1F191C]"
+                >
+                  Vincular a um Processo (opcional)
+                </label>
+                <select
+                  id="share-audio-case"
+                  name="caseId"
+                  disabled={isSubmitting}
+                  value={caseId}
+                  onChange={(e) => setCaseId(e.target.value)}
+                  className="oitiva-focus mt-1.5 h-10 w-full rounded-xl border border-[#DDD5C7] bg-white px-3 text-sm text-[#1F191C]"
+                >
+                  <option value="">Sem vínculo por enquanto</option>
+                  {cases.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.cnjNumber ? `${c.cnjNumber} — ${c.title}` : c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Aviso de Consentimento LGPD */}
+            <div className="rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F191C]">
+                  <ShieldCheck className="h-4 w-4 text-[#1F6F50]" />
+                  Aviso de Consentimento &amp; Sigilo (LGPD)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyScript}
+                  className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold text-[#6B1D33] transition hover:bg-[#FBF6EB] hover:text-[#521426]"
+                >
+                  {scriptCopied ? (
+                    <Check className="h-3 w-3 text-[#1F6F50]" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-[#B5893D]" />
+                  )}
+                  {scriptCopied ? 'Aviso copiado' : 'Copiar aviso verbal'}
+                </button>
+              </div>
+              <p className="mt-2 rounded-xl border border-[#E5DEC9] bg-white px-3 py-2 text-[11.5px] italic text-[#5A4D52]">
+                “{VERBAL_CONSENT_SCRIPT}”
+              </p>
+              <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-[#1F191C]">
+                <input
+                  id="share-audio-consent"
+                  name="consentConfirmed"
+                  type="checkbox"
+                  checked={consentConfirmed}
+                  onChange={(e) => setConsentConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#DDD5C7] accent-[#6B1D33]"
+                />
+                <span>
+                  Confirmo o tratamento desta gravação para exercício regular de
+                  direitos em processo judicial/entrevista sob sigilo (LGPD).
+                </span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="oitiva-focus oitiva-press inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {stepLabel || 'Enviando...'}
+                </>
+              ) : (
+                <>
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  Enviar e Transcrever Áudio
+                </>
+              )}
+            </button>
+          </form>
+        </SpotlightCard>
+
+        {/* Coluna Direita: Guia Rápido & Dicas Forenses */}
+        <aside className="space-y-4 lg:col-span-4">
+          <SpotlightCard interactive={false} className="p-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#6B1D33]">
+              <FileAudio className="h-4 w-4 text-[#B5893D]" />
+              Formatos &amp; Diarização Jurídica
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
+              Áudios em <code>.mp3</code>, <code>.m4a</code>, <code>.ogg</code>,{' '}
+              <code>.opus</code> e <code>.wav</code> vão direto para transcrição
+              com vocabulário jurídico brasileiro (CLT/CPC) e separação de
+              falantes, sem precisar converter vídeo.
+            </p>
+          </SpotlightCard>
+
+          <SpotlightCard interactive={false} className="p-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#6B1D33]">
+              <Clock className="h-4 w-4 text-[#B5893D]" />
+              Retenção Efêmera &amp; Zero Treino
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
+              Ao vincular o áudio a um processo com retenção efêmera, a mídia
+              original no S3 é apagada automaticamente no prazo definido,
+              preservando o texto auditado.
+            </p>
+          </SpotlightCard>
+
+          <SpotlightCard variant="wine" interactive={false} className="p-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#EAD09B]">
+              <Smartphone className="h-4 w-4 text-[#C99D4E]" />
+              Atalho no Celular (PWA)
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-[#E3D8DC]">
+              Instale a <strong className="text-white">Oitiva</strong> na tela
+              inicial do Android/Chrome para enviar áudios do WhatsApp ou do
+              gravador de voz diretamente pelo botão <em>Compartilhar</em> do
+              celular.
+            </p>
+          </SpotlightCard>
+        </aside>
       </div>
     </div>
   );

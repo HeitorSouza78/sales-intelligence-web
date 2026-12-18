@@ -185,6 +185,15 @@ export interface MeetingListItem {
   type?: MeetingAnalysisType | null;
   actionItemsCount?: number;
   owner?: MeetingOwnerSummary;
+  caseId?: string | null;
+  hearingLabel?: string | null;
+  mediaPurgedAt?: string | null;
+  legalCase?: {
+    id: string;
+    title: string;
+    cnjNumber: string | null;
+    isSecretJustice?: boolean;
+  } | null;
 }
 
 export interface OrganizationSummary {

@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Briefcase,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { CasesListSkeleton } from '../components/ui/Skeleton';
+import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { useToast } from '../components/ui/ToastProvider';
 import {
   type CasePartySide,
@@ -58,6 +59,7 @@ export function CasesPage() {
   const { showToast } = useToast();
   const isManager = user?.role === 'MANAGER';
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [cases, setCases] = useState<LegalCaseListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
@@ -70,7 +72,16 @@ export function CasesPage() {
   const [secretOnly, setSecretOnly] = useState(false);
 
   // Modal + Novo Processo
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(
+    () => searchParams.get('new') === '1',
+  );
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      searchParams.delete('new');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [cnjNumber, setCnjNumber] = useState('');
   const [title, setTitle] = useState('');
   const [area, setArea] = useState<LegalArea>('TRABALHISTA');
@@ -256,75 +267,105 @@ export function CasesPage() {
         </div>
       </header>
 
-      {/* 4 KPIs */}
+      {/* 4 KPIs Clicáveis */}
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           {
             label: 'Processos Ativos',
             value: kpis.total,
             icon: Briefcase,
-            accent: 'text-slate-950',
+            accent: 'text-[#1F191C]',
+            chip: 'bg-[#F7F4EE] text-[#6B1D33]',
+            selected: !secretOnly,
+            onClick: () => setSecretOnly(false),
           },
           {
             label: 'Segredo de Justiça',
             value: kpis.secret,
             icon: Lock,
-            accent: 'text-amber-700',
+            accent: 'text-[#6B1D33]',
+            chip: 'bg-[#FBF6EB] text-[#B5893D]',
+            selected: secretOnly,
+            onClick: () => setSecretOnly((prev) => !prev),
           },
           {
             label: 'Audiências',
             value: kpis.hearings,
             icon: Video,
-            accent: 'text-indigo-700',
+            accent: 'text-[#6B1D33]',
+            chip: 'bg-[#6B1D33]/10 text-[#6B1D33]',
+            selected: false,
+            onClick: () => navigate('/meetings'),
           },
           {
             label: 'PDFs Indexados',
             value: kpis.docs,
             icon: FileText,
-            accent: 'text-emerald-700',
+            accent: 'text-[#1F6F50]',
+            chip: 'bg-emerald-50 text-[#1F6F50]',
+            selected: false,
+            onClick: () => undefined,
           },
         ].map((card) => {
           const Icon = card.icon;
           return (
-            <div
+            <SpotlightCard
               key={card.label}
-              className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
+              selected={card.selected}
+              onClick={card.onClick}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  card.onClick();
+                }
+              }}
+              className="oitiva-focus cursor-pointer p-5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5A4D52]">
                   {card.label}
                 </span>
-                <Icon className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${card.chip}`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
               <p
                 className={`mt-2.5 font-mono text-2xl font-bold ${card.accent}`}
               >
                 {isLoading ? '—' : card.value}
               </p>
-            </div>
+            </SpotlightCard>
           );
         })}
       </section>
 
       {/* Filtros */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs lg:flex-row lg:items-center">
+      <section className="flex flex-col gap-3 rounded-2xl border border-[#E5DEC9] bg-white p-4 shadow-xs lg:flex-row lg:items-center">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8D8186]" />
           <input
+            id="cases-search"
+            name="casesSearch"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por CNJ, título, cliente ou parte contrária..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400"
+            className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-[#FAF8F4] py-2 pr-3 pl-9 text-xs text-[#1F191C] placeholder:text-[#8D8186]"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
+            id="cases-area-filter"
+            name="areaFilter"
             aria-label="Filtrar por área"
             value={areaFilter}
             onChange={(e) => setAreaFilter(e.target.value as '' | LegalArea)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800"
+            className="oitiva-focus rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-medium text-[#1F191C]"
           >
             <option value="">Todas as áreas</option>
             <option value="TRABALHISTA">Trabalhista</option>
@@ -333,10 +374,12 @@ export function CasesPage() {
           </select>
 
           <select
+            id="cases-court-filter"
+            name="courtFilter"
             aria-label="Filtrar por tribunal"
             value={courtFilter}
             onChange={(e) => setCourtFilter(e.target.value as '' | CourtCode)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800"
+            className="oitiva-focus rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-medium text-[#1F191C]"
           >
             <option value="">Todos os tribunais</option>
             <option value="TRT_2">TRT-2</option>
@@ -347,12 +390,14 @@ export function CasesPage() {
             <option value="OUTRO">Outro</option>
           </select>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-semibold text-[#521426]">
             <input
+              id="cases-secret-filter"
+              name="secretOnly"
               type="checkbox"
               checked={secretOnly}
               onChange={(e) => setSecretOnly(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-slate-950"
+              className="h-3.5 w-3.5 rounded border-[#DDD5C7] accent-[#6B1D33]"
             />
             Somente Segredo de Justiça
           </label>
@@ -377,19 +422,21 @@ export function CasesPage() {
           </div>
         ) : cases.length === 0 ? (
           <div className="p-12 text-center">
-            <Briefcase className="mx-auto h-9 w-9 text-slate-300" />
-            <p className="mt-3 text-sm font-semibold text-slate-900">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FBF6EB] text-[#6B1D33] ring-1 ring-[#DFC99B]">
+              <Briefcase className="h-6 w-6" />
+            </div>
+            <p className="font-editorial mt-4 text-xl font-semibold text-[#1F191C]">
               Nenhum processo cadastrado ainda
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#5A4D52]">
               Crie seu primeiro dossiê jurídico para enviar peças em PDF e
               audiências gravadas com controle de sigilo.
             </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#521426]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Criar primeiro processo
@@ -399,16 +446,16 @@ export function CasesPage() {
                   type="button"
                   disabled={isSeedingDemo}
                   onClick={() => void handleSeedDemo()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-60"
+                  className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFC99B] bg-[#FBF5E6] px-4 py-2.5 text-xs font-semibold text-[#7C5818] hover:border-[#B5893D] disabled:opacity-60"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#B5893D]" />
                   Carregar Processo Demo (TRT-15)
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[#EFEAE0]">
             {cases.map((item) => {
               const partyLabel =
                 item.area === 'TRABALHISTA'
@@ -423,39 +470,39 @@ export function CasesPage() {
                 <li key={item.id}>
                   <Link
                     to={`/cases/${item.id}`}
-                    className="flex flex-col gap-3 px-5 py-4 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 px-5 py-4 transition hover:bg-[#FAF8F4] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.cnjNumber && (
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                          <span className="rounded-md bg-[#F7F4EE] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1F191C] ring-1 ring-[#E5DEC9]">
                             {item.cnjNumber}
                           </span>
                         )}
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+                        <span className="rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#6B1D33]/20">
                           {AREA_LABELS[item.area]}
                         </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                        <span className="rounded-full bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#5A4D52]">
                           {COURT_LABELS[item.court]}
                         </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        <span className="rounded-full bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#5A4D52]">
                           Polo: {partyLabel}
                         </span>
                         {item.isDemo && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-inset ring-violet-600/20">
-                            <Sparkles className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF6EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#7C5818] ring-1 ring-inset ring-[#DFC99B]">
+                            <Sparkles className="h-3 w-3 text-[#B5893D]" />
                             Processo Demo
                           </span>
                         )}
                         {item.isSecretJustice && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-600/25">
                             <Lock className="h-3 w-3" />
                             Segredo de Justiça
                           </span>
                         )}
                       </div>
 
-                      <p className="mt-1.5 truncate text-sm font-bold text-slate-950">
+                      <p className="mt-1.5 truncate text-sm font-bold text-[#1F191C]">
                         {item.title}
                       </p>
 
@@ -489,7 +536,7 @@ export function CasesPage() {
 
       {/* Modal + Novo Processo */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"
@@ -684,14 +731,14 @@ export function CasesPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+                  className="oitiva-focus cursor-pointer rounded-xl border border-[#DDD5C7] px-4 py-2 text-xs font-semibold text-[#5A4D52] hover:bg-[#F7F4EE]"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isCreating}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-60"
                 >
                   {isCreating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Criar Processo

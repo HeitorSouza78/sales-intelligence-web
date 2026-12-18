@@ -224,13 +224,16 @@ function TimestampPill({
       type="button"
       onClick={() => onSeek(seconds)}
       title={`Ir para ${formatMmSs(seconds)} no vídeo`}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-indigo-700 ring-1 ring-inset ring-indigo-600/20 transition hover:bg-indigo-100"
+      className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FBF6EB] px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B] transition hover:bg-[#F5EBD6]"
     >
       <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
       {formatMmSs(seconds)}
     </button>
   );
 }
+
+// Widgets comerciais legados (Deal Health, Objeções de Vendas, Kit WhatsApp, Scorecard B2B) desativados na Oitiva Jurídica
+const SHOW_LEGACY_SALES_WIDGETS = false;
 
 export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   const { user } = useAuth();
@@ -1216,8 +1219,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
               />
             )}
 
-            {/* Motor Comercial V2: Saúde do Deal + Dinâmica da Call */}
-            {(dealHealth || talkMetrics) && (
+            {/* Motor Comercial V2 (desativado na Oitiva Jurídica) */}
+            {SHOW_LEGACY_SALES_WIDGETS && (dealHealth || talkMetrics) && (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {dealHealth && (
                   <section
@@ -1527,8 +1530,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
               </section>
             )}
 
-            {/* Objeções Comerciais da Reunião */}
-            {objections && objections.length > 0 && (
+            {/* Objeções Comerciais da Reunião (desativado na Oitiva Jurídica) */}
+            {SHOW_LEGACY_SALES_WIDGETS && objections && objections.length > 0 && (
               <section
                 aria-label="Objeções comerciais detectadas"
                 className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
@@ -1607,7 +1610,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             )}
 
             {/* Auditoria de Promessas & Handoff (Anti-Churn) */}
-            {handoffAudit && (
+            {SHOW_LEGACY_SALES_WIDGETS && handoffAudit && (
               <section
                 aria-label="Auditoria de Promessas e Handoff"
                 className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
@@ -1778,7 +1781,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             )}
 
             {/* Coaching: O Que Dizer na Próxima (Rewrite) */}
-            {coachingRewrites && coachingRewrites.length > 0 && (
+            {SHOW_LEGACY_SALES_WIDGETS && coachingRewrites && coachingRewrites.length > 0 && (
               <section
                 aria-label="Coaching O Que Dizer na Próxima"
                 className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
@@ -1886,7 +1889,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             )}
 
             {/* Kit de Fechamento WhatsApp */}
-            {whatsappKit && (
+            {SHOW_LEGACY_SALES_WIDGETS && whatsappKit && (
               <section
                 aria-label="Kit de Fechamento WhatsApp"
                 className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
@@ -1989,38 +1992,37 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             )}
 
             {/* Resumo Executivo */}
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+            <section className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
               <div className="mb-4 flex items-center gap-2">
                 <FileText
-                  className="h-5 w-5 text-indigo-600"
+                  className="h-5 w-5 text-[#6B1D33]"
                   aria-hidden="true"
                 />
-                <h2 className="text-base font-semibold text-slate-900">
-                  Resumo Executivo &amp; Palavras-chave
+                <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
+                  Resumo da Audiência &amp; Palavras-chave
                 </h2>
               </div>
 
               {!isCompleted ? (
-                <p className="text-sm text-slate-600">
-                  Aguardando geração do resumo executivo e palavras-chave pelo
-                  Amazon Bedrock...
+                <p className="text-sm text-[#5A4D52]">
+                  Aguardando geração do resumo e palavras-chave...
                 </p>
               ) : summary ? (
                 <div className="space-y-4">
-                  <p className="rounded-xl border border-slate-100 bg-slate-50/80 p-4 text-sm leading-relaxed text-slate-700">
+                  <p className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4 text-sm leading-relaxed text-[#1F191C]">
                     {summary}
                   </p>
 
                   {keywords.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#5A4D52]">
                         <Tag className="h-3.5 w-3.5" aria-hidden="true" />
                         Palavras-chave:
                       </span>
                       {keywords.map((keyword, index) => (
                         <span
                           key={`${keyword}-${index}`}
-                          className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20"
+                          className="inline-flex items-center rounded-full bg-[#FBF6EB] px-3 py-1 text-xs font-medium text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]"
                         >
                           {keyword}
                         </span>
@@ -2029,14 +2031,14 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-slate-600">
-                  Nenhum resumo disponível para esta reunião.
+                <p className="text-sm text-[#5A4D52]">
+                  Nenhum resumo disponível para esta audiência.
                 </p>
               )}
             </section>
 
-            {/* Scorecard do Playbook */}
-            {scorecardResults && scorecardResults.length > 0 && (
+            {/* Scorecard do Playbook (desativado na Oitiva Jurídica) */}
+            {SHOW_LEGACY_SALES_WIDGETS && scorecardResults && scorecardResults.length > 0 && (
               <section
                 aria-label="Scorecard do Playbook"
                 className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"

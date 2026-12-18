@@ -9,6 +9,7 @@ import {
   Menu,
   Mic,
   Scale,
+  Search,
   ShieldCheck,
   Users,
   Video,
@@ -19,6 +20,7 @@ import {
   type BillingStatusResponse,
   fetchBillingStatus,
 } from '../services/api';
+import { CommandPalette } from './ui/CommandPalette';
 import { OitivaLogo } from './ui/OitivaLogo';
 
 function getInitials(name: string): string {
@@ -39,9 +41,21 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [billingStatus, setBillingStatus] =
     useState<BillingStatusResponse | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -271,7 +285,7 @@ export function AppShell() {
       {/* Main Content */}
       <div className="lg:pl-64">
         {/* Topbar Discreta */}
-        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between border-b border-[#E5DEC9] bg-white/90 px-6 backdrop-blur-sm lg:flex lg:px-8">
+        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-[#E5DEC9] bg-white/90 px-6 backdrop-blur-sm lg:flex lg:px-10">
           <nav
             aria-label="Localização atual"
             className="flex items-center gap-1.5 text-xs font-medium text-[#6B5D62]"
@@ -331,6 +345,19 @@ export function AppShell() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Abrir busca rápida de processos e ações"
+              className="oitiva-focus inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-3 py-1.5 text-xs font-medium text-[#5A4D52] transition hover:border-[#B5893D] hover:bg-white hover:text-[#1F191C]"
+            >
+              <Search className="h-3.5 w-3.5 text-[#6B1D33]" aria-hidden="true" />
+              <span className="hidden xl:inline">Buscar processo ou ação...</span>
+              <span className="xl:hidden">Buscar...</span>
+              <kbd className="rounded border border-[#DDD5C7] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6B1D33]">
+                ⌘K
+              </kbd>
+            </button>
             {billingStatus?.subscriptionStatus === 'PAST_DUE' && (
               <Link
                 to={isManager ? '/billing' : '/cases'}
@@ -381,10 +408,16 @@ export function AppShell() {
           </div>
         </div>
 
-        <div className="mx-auto max-w-7xl px-6 py-8 lg:px-8">
+        <div className="mx-auto max-w-7xl px-6 py-8 lg:px-10">
           <Outlet />
         </div>
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        isManager={isManager}
+      />
     </div>
   );
 }

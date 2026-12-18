@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { MotionConfig } from 'framer-motion';
 import {
   BrowserRouter,
   Navigate,
@@ -86,45 +87,47 @@ function SmartRootRoute() {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/seguranca" element={<SecurityPrivacyPage />} />
-              {/* Links públicos sem autenticação desativados por política de sigilo processual */}
-              <Route
-                path="/approve/:token"
-                element={<Navigate to="/login" replace />}
-              />
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/seguranca" element={<SecurityPrivacyPage />} />
+                {/* Links públicos sem autenticação desativados por política de sigilo processual */}
+                <Route
+                  path="/approve/:token"
+                  element={<Navigate to="/login" replace />}
+                />
 
-              {/* Rota raiz inteligente: Landing pública se deslogado, Processos se logado */}
-              <Route path="/" element={<SmartRootRoute />}>
-                <Route index element={<Navigate to="/cases" replace />} />
-              </Route>
+                {/* Rota raiz inteligente: Landing pública se deslogado, Processos se logado */}
+                <Route path="/" element={<SmartRootRoute />}>
+                  <Route index element={<Navigate to="/cases" replace />} />
+                </Route>
 
-              <Route element={<ProtectedRoute />}>
-                <Route element={<AppShell />}>
-                  <Route path="/cases" element={<CasesPage />} />
-                  <Route path="/cases/:id" element={<CaseDetailPage />} />
-                  <Route path="/meetings" element={<MeetingsListPage />} />
-                  <Route path="/meetings/:id" element={<MeetingDetailPage />} />
-                  <Route path="/share-audio" element={<ShareAudioPage />} />
-                  <Route element={<ManagerRoute />}>
-                    <Route path="/team" element={<TeamPage />} />
-                    <Route path="/billing" element={<BillingPage />} />
+                <Route element={<ProtectedRoute />}>
+                  <Route element={<AppShell />}>
+                    <Route path="/cases" element={<CasesPage />} />
+                    <Route path="/cases/:id" element={<CaseDetailPage />} />
+                    <Route path="/meetings" element={<MeetingsListPage />} />
+                    <Route path="/meetings/:id" element={<MeetingDetailPage />} />
+                    <Route path="/share-audio" element={<ShareAudioPage />} />
+                    <Route element={<ManagerRoute />}>
+                      <Route path="/team" element={<TeamPage />} />
+                      <Route path="/billing" element={<BillingPage />} />
+                    </Route>
                   </Route>
                 </Route>
-              </Route>
 
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </MotionConfig>
   );
 }
 
