@@ -14,6 +14,7 @@ import {
   createPlaybook,
   createRoleplaySession,
   createWebhook,
+  deleteCase,
   deleteMeeting,
   deletePlaybook,
   deleteRoleplaySession,
@@ -54,6 +55,7 @@ import {
   logoutUser,
   PlanLimitError,
   previewOrganizationInvite,
+  refreshMeetingMediaUrl,
   registerUser,
   removeOrganizationMember,
   reprocessMeeting,
@@ -1727,5 +1729,83 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     expect(latest?.result?.stats.modelTier).toBe('ENTERPRISE');
     expect(latest?.result?.stats.discardReasons?.negationMismatch).toBe(1);
     expect(latest?.result?.stats.discardReasons?.numericMismatch).toBe(1);
+  });
+
+  it('Fase 6C Segurança & Sigilo: refreshMeetingMediaUrl, exportCaseDocx com exportJustification e deleteCase retornando deletionCertificate', async () => {
+    setAccessToken('access-oitiva-f6c');
+
+    // 1. GET /meetings/:id/media-url
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        meetingId: 'm-1',
+        mediaUrl: 'https://s3.example/fresh-5min.mp3',
+        mediaType: 'AUDIO',
+        mediaMimeType: 'audio/mpeg',
+        expiresInSeconds: 300,
+      }),
+    );
+    const freshMedia = await refreshMeetingMediaUrl('m-1');
+    expect(freshMedia.expiresInSeconds).toBe(300);
+    expect(freshMedia.mediaUrl).toContain('fresh-5min.mp3');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/meetings/m-1/media-url',
+    );
+
+    // 2. POST /cases/:id/export-docx enviando exportJustification
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+        status: 200,
+        headers: {
+          'Content-Disposition': 'attachment; filename="caderno-sigilo.docx"',
+        },
+      }),
+    );
+    const docx = await exportCaseDocx('case-secret', {
+      exportJustification: 'Elaboração de Razões Finais — prazo fatal',
+    });
+    expect(docx.fileName).toBe('caderno-sigilo.docx');
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toContain(
+      'Elaboração de Razões Finais — prazo fatal',
+    );
+
+    // 3. DELETE /cases/:id retornando deletionCertificate com SHA-256
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        deleted: true,
+        s3ObjectsDeleted: 3,
+        deletedHearingsCount: 1,
+        deletedDocumentsCount: 2,
+        deletionCertificate: {
+          certificateId: 'OIT-DEL-20261222-AABBCCDD',
+          deletedAtUtc: '2026-12-22T19:00:00.000Z',
+          requestedBy: {
+            userId: 'u-1',
+            name: 'Dra. Helena',
+            email: 'helena@banca.adv.br',
+          },
+          organizationId: 'org-1',
+          caseReference: {
+            caseId: 'case-secret',
+            cnjNumber: '0010999-11.2026.5.15.0001',
+            wasSecretJustice: true,
+          },
+          scopeDeleted: {
+            s3ObjectsDeleted: 3,
+            documentsDeleted: 2,
+            hearingsDeleted: 1,
+            vectorChunksDeleted: 21,
+            analysesDeleted: 2,
+          },
+          residualPolicies: 'Política transparente de camadas residuais.',
+          integrityHashSha256: 'a'.repeat(64),
+        },
+      }),
+    );
+    const del = await deleteCase('case-secret');
+    expect(del.deleted).toBe(true);
+    expect(del.deletionCertificate?.certificateId).toBe(
+      'OIT-DEL-20261222-AABBCCDD',
+    );
+    expect(del.deletionCertificate?.integrityHashSha256).toHaveLength(64);
   });
 });

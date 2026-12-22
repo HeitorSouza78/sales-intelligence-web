@@ -207,12 +207,12 @@ export function ShareAudioPage() {
             Voltar para Processos
           </Link>
           <h1 className="font-editorial mt-2 text-3xl font-semibold tracking-tight text-[#1F191C]">
-            Upload Rápido de Áudio
+            Upload Rápido de Áudio (PJe Mídias, Teams ou Entrevista com Cliente)
           </h1>
           <p className="mt-1 text-sm text-[#5A4D52]">
-            Envie gravações de audiências em áudio, entrevistas com clientes ou
-            depoimentos gravados pelo celular com transcrição direta (bypass de
-            vídeo).
+            Envie arquivos oficiais de áudio baixados do PJe Mídias, e-SAJ ou
+            Microsoft Teams, ou entrevistas com clientes, com transcrição direta
+            (bypass de vídeo).
           </p>
         </div>
 
@@ -291,9 +291,12 @@ export function ShareAudioPage() {
                 value={source}
                 onChange={setSource}
                 items={[
-                  { id: 'AUDIO_UPLOAD', label: 'Audiência' },
-                  { id: 'PHONE_CALL_AUDIO', label: 'Entrevista / Cliente' },
-                  { id: 'WHATSAPP_AUDIO', label: 'Áudio WhatsApp' },
+                  { id: 'AUDIO_UPLOAD', label: 'Áudio Oficial (PJe / Teams)' },
+                  { id: 'PHONE_CALL_AUDIO', label: 'Entrevista com Cliente' },
+                  {
+                    id: 'WHATSAPP_AUDIO',
+                    label: 'Áudio WhatsApp / Nota de Voz',
+                  },
                 ]}
               />
             </div>
@@ -364,6 +367,12 @@ export function ShareAudioPage() {
                   {scriptCopied ? 'Aviso copiado' : 'Copiar aviso verbal'}
                 </button>
               </div>
+              <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11.5px] leading-relaxed text-amber-950">
+                <strong>Orientação Jurídica:</strong> Para audiências judiciais,
+                priorize o arquivo oficial baixado do PJe Mídias, e-SAJ ou Teams.
+                Respeite eventuais restrições do juízo sobre gravação em sala,
+                especialmente em processos sob Segredo de Justiça.
+              </p>
               <p className="mt-2 rounded-xl border border-[#E5DEC9] bg-white px-3 py-2 text-[11.5px] italic text-[#5A4D52]">
                 “{VERBAL_CONSENT_SCRIPT}”
               </p>

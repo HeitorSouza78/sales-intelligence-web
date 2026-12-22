@@ -3064,11 +3064,64 @@ export async function updateCase(
   return res.json() as Promise<LegalCaseListItem>;
 }
 
+export interface DeletionCertificate {
+  certificateId: string;
+  deletedAtUtc: string;
+  requestedBy: {
+    userId: string;
+    name: string;
+    email: string;
+  };
+  organizationId: string;
+  caseReference: {
+    caseId: string;
+    cnjNumber: string;
+    wasSecretJustice: boolean;
+  };
+  scopeDeleted: {
+    s3ObjectsDeleted: number;
+    documentsDeleted: number;
+    hearingsDeleted: number;
+    vectorChunksDeleted: number;
+    analysesDeleted: number;
+  };
+  residualPolicies: string;
+  integrityHashSha256: string;
+}
+
+export async function refreshMeetingMediaUrl(meetingId: string): Promise<{
+  meetingId: string;
+  mediaUrl: string;
+  mediaType: 'VIDEO' | 'AUDIO';
+  mediaMimeType: string | null;
+  expiresInSeconds: number;
+}> {
+  const res = await authFetch(
+    `/meetings/${encodeURIComponent(meetingId)}/media-url`,
+  );
+  if (!res.ok) {
+    throw new Error(
+      await readFriendlyErrorMessage(
+        res,
+        'Não foi possível renovar o link temporário da mídia.',
+      ),
+    );
+  }
+  return res.json() as Promise<{
+    meetingId: string;
+    mediaUrl: string;
+    mediaType: 'VIDEO' | 'AUDIO';
+    mediaMimeType: string | null;
+    expiresInSeconds: number;
+  }>;
+}
+
 export async function deleteCase(caseId: string): Promise<{
   deleted: boolean;
   s3ObjectsDeleted: number;
   deletedHearingsCount: number;
   deletedDocumentsCount: number;
+  deletionCertificate?: DeletionCertificate;
 }> {
   const res = await authFetch(`/cases/${encodeURIComponent(caseId)}`, {
     method: 'DELETE',
@@ -3086,6 +3139,7 @@ export async function deleteCase(caseId: string): Promise<{
     s3ObjectsDeleted: number;
     deletedHearingsCount: number;
     deletedDocumentsCount: number;
+    deletionCertificate?: DeletionCertificate;
   }>;
 }
 
@@ -3701,6 +3755,7 @@ export async function reviewCaseAnalysisFinding(
 
 export interface ExportCaseDocxOptions {
   analysisId?: string;
+  exportJustification?: string;
   onlyVerifiedFindings?: boolean;
   includeDocumentContradictions?: boolean;
   includeWitnessContradictions?: boolean;

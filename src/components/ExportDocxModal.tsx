@@ -46,9 +46,14 @@ export function ExportDocxModal({
   const [includeThesisMatrix, setIncludeThesisMatrix] = useState(true);
   const [includeIncidents, setIncludeIncidents] = useState(true);
   const [includeFullTranscript, setIncludeFullTranscript] = useState(false);
+  const [exportJustification, setExportJustification] = useState('');
 
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const justificationTrimmed = exportJustification.trim();
+  const isJustificationMissing =
+    isSecretJustice && justificationTrimmed.length < 8;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -105,11 +110,20 @@ export function ExportDocxModal({
   const unverifiedCount = Math.max(0, totalFindings - verifiedCount);
 
   const handleDownload = async () => {
+    if (isJustificationMissing) {
+      setError(
+        'Informe a justificativa da exportação (mínimo de 8 caracteres) para processos sob Segredo de Justiça.',
+      );
+      return;
+    }
     setIsExporting(true);
     setError(null);
     try {
       const { blob, fileName } = await exportCaseDocx(caseId, {
         ...(analysis?.id ? { analysisId: analysis.id } : {}),
+        ...(justificationTrimmed
+          ? { exportJustification: justificationTrimmed }
+          : {}),
         onlyVerifiedFindings,
         includeDocumentContradictions,
         includeWitnessContradictions,
@@ -151,7 +165,7 @@ export function ExportDocxModal({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FBF6EB] text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]">
               <FileText className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
@@ -213,10 +227,35 @@ export function ExportDocxModal({
           )}
 
           {isSecretJustice && (
-            <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800">
-              Este processo está em Segredo de Justiça: o cabeçalho de todas as
-              páginas trará o carimbo SEGREDO DE JUSTIÇA — USO RESTRITO.
-            </p>
+            <div className="mt-3 space-y-2 rounded-xl border border-rose-200 bg-rose-50/80 p-3.5">
+              <p className="text-[11px] font-semibold leading-relaxed text-rose-900">
+                Processo sob Segredo de Justiça (Art. 189 do CPC): seu nome,
+                e-mail e data/hora sairão gravados no rodapé confidencial de
+                todas as páginas do Word e no log de auditoria.
+              </p>
+              <div>
+                <label
+                  htmlFor="export-docx-justification"
+                  className="block text-[11px] font-bold text-rose-950"
+                >
+                  Justificativa da exportação (Segredo de Justiça) *
+                </label>
+                <input
+                  id="export-docx-justification"
+                  type="text"
+                  required
+                  minLength={8}
+                  maxLength={500}
+                  value={exportJustification}
+                  onChange={(e) => setExportJustification(e.target.value)}
+                  placeholder="Ex.: Elaboração de Razões Finais — prazo fatal"
+                  className="oitiva-focus mt-1 h-9 w-full rounded-lg border border-rose-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400"
+                />
+                <p className="mt-1 text-[10.5px] text-rose-800">
+                  Mínimo de 8 caracteres ({justificationTrimmed.length}/8).
+                </p>
+              </div>
+            </div>
           )}
         </div>
 
@@ -318,9 +357,9 @@ export function ExportDocxModal({
           </button>
           <button
             type="button"
-            disabled={isExporting}
+            disabled={isExporting || isJustificationMissing}
             onClick={() => void handleDownload()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60"
+            className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isExporting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

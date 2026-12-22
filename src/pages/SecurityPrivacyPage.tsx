@@ -127,16 +127,17 @@ export function SecurityPrivacyPage() {
                   <strong className="text-[#1F191C]">Segredo de Justiça</strong>{' '}
                   é ativado em um processo, o acesso passa a ser controlado por
                   uma lista explícita de membros (<code>CaseMember</code>):
-                  mesmo outros advogados ou estagiários do mesmo escritório
-                  recebem <code>403 Forbidden</code> ao tentar visualizar PDFs,
-                  ouvir gravações, ler transcrições ou exportar o caderno de
-                  prova.
+                  qualquer usuário não listado — inclusive Sócios/Admins do mesmo
+                  escritório — recebe <code>403 Forbidden</code> ao tentar
+                  visualizar PDFs, ouvir gravações, ler transcrições, receber
+                  notificações em tempo real ou exportar o caderno de prova.
                 </p>
                 <ul className="mt-3 space-y-1.5 text-xs text-[#5A4D52]">
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1F6F50]" />
-                    Links públicos sem autenticação foram desativados por
-                    política de sigilo processual.
+                    Links públicos sem autenticação foram desativados e URLs
+                    temporárias de leitura no Amazon S3 expiram em no máximo 5
+                    minutos.
                   </li>
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1F6F50]" />
@@ -146,9 +147,11 @@ export function SecurityPrivacyPage() {
                   </li>
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#1F6F50]" />
-                    Exportações em Word incluem automaticamente o carimbo{' '}
+                    Exportações em Word exigem justificativa obrigatória e
+                    incluem o carimbo{' '}
                     <strong>SEGREDO DE JUSTIÇA — USO RESTRITO</strong> no
-                    cabeçalho de todas as páginas.
+                    cabeçalho e marca nominal (nome, e-mail e data/hora) no
+                    rodapé de todas as páginas.
                   </li>
                 </ul>
               </div>
@@ -259,7 +262,120 @@ export function SecurityPrivacyPage() {
             </div>
           </article>
 
-          {/* 5. Transferência Internacional ANPD */}
+          {/* 5. Diarização Acústica vs. Biometria de Voz (LGPD Art. 5º, II) */}
+          <article className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs sm:p-7">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E]">
+                <UserCheck className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-editorial text-xl font-semibold text-[#1F191C]">
+                  5. Diarização Acústica vs. Biometria de Voz (LGPD, Art. 5º, II)
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-[#5A4D52]">
+                  A Oitiva realiza exclusivamente{' '}
+                  <strong className="text-[#1F191C]">
+                    diarização acústica local à gravação
+                  </strong>{' '}
+                  — ou seja, agrupa turnos de fala dentro de um mesmo arquivo de
+                  áudio (<code>Speaker 0</code>, <code>Speaker 1</code>) para
+                  facilitar a revisão humana. A plataforma{' '}
+                  <strong className="text-[#1F191C]">
+                    não cria, não armazena e não cruza perfis biométricos de voz
+                    (voiceprints)
+                  </strong>{' '}
+                  entre processos ou audiências distintas, evitando a formação de
+                  base biométrica sensível nos termos do Art. 5º, II da LGPD.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          {/* 6. Tabela Transparente de Retenção e Exclusão por Camada */}
+          <article className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs sm:p-7">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E]">
+                <Server className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-editorial text-xl font-semibold text-[#1F191C]">
+                  6. Retenção e Exclusão Transparente por Camada
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-[#5A4D52]">
+                  Ao excluir um processo, a Oitiva emite um{' '}
+                  <strong className="text-[#1F191C]">
+                    Certificado de Exclusão LGPD / Sigilo
+                  </strong>{' '}
+                  com protocolo único e hash SHA-256. Veja como cada camada de
+                  infraestrutura trata seus dados:
+                </p>
+                <div className="mt-4 overflow-x-auto rounded-xl border border-[#E5DEC9]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FAF8F4] text-[11px] font-semibold uppercase tracking-wide text-[#5A4D52]">
+                      <tr>
+                        <th className="px-4 py-2.5">Camada</th>
+                        <th className="px-4 py-2.5">Retenção Padrão</th>
+                        <th className="px-4 py-2.5">Na Exclusão do Processo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5DEC9] text-[#1F191C]">
+                      <tr>
+                        <td className="px-4 py-2.5 font-semibold">
+                          Mídias e PDFs (Amazon S3)
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Configurável por processo: imediata após transcrever,
+                          24h, 7d, 30d ou 90d (worker com lock distribuído).
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Remoção imediata em lote (<code>DeleteObjects</code>)
+                          com contagem registrada no Certificado.
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-4 py-2.5 font-semibold">
+                          Banco Ativo &amp; Vetores (<code>pgvector</code>)
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Enquanto o dossiê estiver ativo na organização.
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Exclusão transacional em cascata de transcrições,
+                          análises e todos os chunks vetoriais (embeddings).
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-4 py-2.5 font-semibold">
+                          Logs Operacionais (API / Lambda)
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Retenção técnica curta de telemetria.
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Nunca armazenam transcrições, falas, textos de PDFs ou
+                          URLs assinadas (<code>X-Amz-Signature</code>).
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-4 py-2.5 font-semibold">
+                          Backups / PITR do Banco
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Janela automática do provedor de banco gerenciado.
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5A4D52]">
+                          Expiram automaticamente conforme o ciclo de retenção
+                          PITR da nuvem (informado no Certificado).
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          {/* 7. Transferência Internacional ANPD */}
           <article className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs sm:p-7">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E]">
@@ -267,7 +383,7 @@ export function SecurityPrivacyPage() {
               </div>
               <div>
                 <h2 className="font-editorial text-xl font-semibold text-[#1F191C]">
-                  5. Transferência Internacional de Dados (Resolução CD/ANPD nº 19/2024)
+                  7. Transferência Internacional de Dados (Resolução CD/ANPD nº 19/2024)
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#5A4D52]">
                   Por transparência total com clientes e DPOs de escritórios: o

@@ -71,6 +71,7 @@ import {
   type MeetingDetailResponse,
   type MeetingPlaybookSummary,
   type MeetingSource,
+  refreshMeetingMediaUrl,
   reviewMeetingCitation,
   type SpeakerLabelsMap,
   type SpeakerSample,
@@ -418,7 +419,11 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
     [meetingId],
   );
 
+  const mediaRefreshAttemptsRef = useRef(0);
+  const isRefreshingMediaUrlRef = useRef(false);
+
   const handleVideoLoadedMetadata = () => {
+    mediaRefreshAttemptsRef.current = 0;
     if (pendingSeekRef.current !== null && mediaRef.current) {
       const target = pendingSeekRef.current;
       pendingSeekRef.current = null;
@@ -429,6 +434,35 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
       });
     }
   };
+
+  const handleMediaPlaybackError = useCallback(() => {
+    if (
+      !meetingId ||
+      isRefreshingMediaUrlRef.current ||
+      mediaRefreshAttemptsRef.current >= 2
+    ) {
+      return;
+    }
+    const resumeAt = mediaRef.current?.currentTime ?? currentTime;
+    mediaRefreshAttemptsRef.current += 1;
+    isRefreshingMediaUrlRef.current = true;
+    if (Number.isFinite(resumeAt) && resumeAt > 0) {
+      pendingSeekRef.current = resumeAt;
+    }
+
+    void refreshMeetingMediaUrl(meetingId)
+      .then((fresh) => {
+        if (fresh.mediaUrl) {
+          setVideoUrl(fresh.mediaUrl);
+        }
+      })
+      .catch(() => {
+        // Silencioso: se mídia foi expurgada ou rede caiu, não entra em loop
+      })
+      .finally(() => {
+        isRefreshingMediaUrlRef.current = false;
+      });
+  }, [meetingId, currentTime]);
 
   const handlePlaybackRateChange = (rate: number) => {
     setPlaybackRate(rate);
@@ -1078,6 +1112,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                             preload="metadata"
                             src={videoUrl}
                             onLoadedMetadata={handleVideoLoadedMetadata}
+                            onError={handleMediaPlaybackError}
                             onTimeUpdate={(e) =>
                               handleMediaTimeUpdate(e.currentTarget.currentTime)
                             }
@@ -1103,6 +1138,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                           preload="metadata"
                           src={videoUrl}
                           onLoadedMetadata={handleVideoLoadedMetadata}
+                          onError={handleMediaPlaybackError}
                           onTimeUpdate={(e) =>
                             handleMediaTimeUpdate(e.currentTarget.currentTime)
                           }

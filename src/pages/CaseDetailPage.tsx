@@ -33,6 +33,7 @@ import {
   confirmCaseDocumentUpload,
   deleteCase,
   deleteCaseDocument,
+  type DeletionCertificate,
   fetchCaseAuditLogs,
   fetchCaseById,
   fetchCaseDocumentDownloadUrl,
@@ -136,6 +137,8 @@ export function CaseDetailPage() {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isDeletingCase, setIsDeletingCase] = useState(false);
+  const [deletionCertificate, setDeletionCertificate] =
+    useState<DeletionCertificate | null>(null);
 
   const loadCase = useCallback(async () => {
     if (!caseId) return;
@@ -419,14 +422,61 @@ export function CaseDetailPage() {
     if (!caseDetail) return;
     setIsDeletingCase(true);
     try {
-      await deleteCase(caseDetail.id);
-      navigate('/cases');
+      const res = await deleteCase(caseDetail.id);
+      setIsDeleteOpen(false);
+      setIsDeletingCase(false);
+      if (res.deletionCertificate) {
+        setDeletionCertificate(res.deletionCertificate);
+      } else {
+        navigate('/cases');
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Erro ao excluir processo.',
       );
       setIsDeletingCase(false);
     }
+  };
+
+  const handleDownloadDeletionCertificateTxt = (cert: DeletionCertificate) => {
+    const lines = [
+      'OITIVA — CERTIFICADO DE EXCLUSÃO LGPD / SIGILO PROCESSUAL',
+      '========================================================================',
+      `Protocolo:               ${cert.certificateId}`,
+      `Data/Hora (UTC):         ${cert.deletedAtUtc}`,
+      `Solicitado por:          ${cert.requestedBy.name} <${cert.requestedBy.email}> (ID: ${cert.requestedBy.userId})`,
+      `Organização ID:          ${cert.organizationId}`,
+      '',
+      'REFERÊNCIA DO PROCESSO EXCLUÍDO',
+      `Case ID:                 ${cert.caseReference.caseId}`,
+      `Número CNJ:              ${cert.caseReference.cnjNumber}`,
+      `Segredo de Justiça:      ${cert.caseReference.wasSecretJustice ? 'SIM' : 'NÃO'}`,
+      '',
+      'ESCOPO EXCLUÍDO DA BASE ATIVA E ARMAZENAMENTO S3',
+      `Objetos S3 removidos:    ${cert.scopeDeleted.s3ObjectsDeleted}`,
+      `Peças PDF removidas:     ${cert.scopeDeleted.documentsDeleted}`,
+      `Audiências removidas:    ${cert.scopeDeleted.hearingsDeleted}`,
+      `Vetores pgvector:        ${cert.scopeDeleted.vectorChunksDeleted}`,
+      `Análises removidas:      ${cert.scopeDeleted.analysesDeleted}`,
+      '',
+      'POLÍTICAS DE CAMADAS RESIDUAIS / BACKUPS',
+      cert.residualPolicies,
+      '',
+      'INTEGRIDADE CRIPTOGRÁFICA',
+      `SHA-256:                 ${cert.integrityHashSha256}`,
+      '========================================================================',
+    ];
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/plain;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `certificado-exclusao-${cert.certificateId}.txt`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (isLoading) {
@@ -1257,6 +1307,123 @@ export function CaseDetailPage() {
               >
                 {isDeletingCase && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Confirmar Exclusão Total
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Certificado de Exclusão LGPD / Sigilo */}
+      {deletionCertificate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/70 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="deletion-certificate-title"
+            className="w-full max-w-xl rounded-2xl border border-[#DFC99B] bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E]">
+                <Shield className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3
+                  id="deletion-certificate-title"
+                  className="font-editorial text-lg font-bold text-[#1F191C]"
+                >
+                  Certificado de Exclusão LGPD / Sigilo
+                </h3>
+                <p className="mt-0.5 text-xs text-[#5A4D52]">
+                  Exclusão concluída com remoção de mídias S3, peças, audiências
+                  e vetores semânticos (pgvector).
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 font-mono text-[11px] text-[#1F191C]">
+              <div className="flex flex-wrap justify-between gap-2">
+                <span className="text-[#5A4D52]">Protocolo:</span>
+                <strong className="text-[#6B1D33]">
+                  {deletionCertificate.certificateId}
+                </strong>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2">
+                <span className="text-[#5A4D52]">Data/Hora (UTC):</span>
+                <span>{deletionCertificate.deletedAtUtc}</span>
+              </div>
+              <div className="flex flex-wrap justify-between gap-2">
+                <span className="text-[#5A4D52]">CNJ / Referência:</span>
+                <span>{deletionCertificate.caseReference.cnjNumber}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 border-t border-[#E5DEC9] pt-2 sm:grid-cols-5">
+                <div>
+                  <span className="block text-[10px] text-[#5A4D52]">S3</span>
+                  <strong>
+                    {deletionCertificate.scopeDeleted.s3ObjectsDeleted}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[#5A4D52]">PDFs</span>
+                  <strong>
+                    {deletionCertificate.scopeDeleted.documentsDeleted}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[#5A4D52]">
+                    Audiências
+                  </span>
+                  <strong>
+                    {deletionCertificate.scopeDeleted.hearingsDeleted}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[#5A4D52]">
+                    Vetores
+                  </span>
+                  <strong>
+                    {deletionCertificate.scopeDeleted.vectorChunksDeleted}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[#5A4D52]">
+                    Análises
+                  </span>
+                  <strong>
+                    {deletionCertificate.scopeDeleted.analysesDeleted}
+                  </strong>
+                </div>
+              </div>
+              <div className="border-t border-[#E5DEC9] pt-2">
+                <span className="block text-[10px] text-[#5A4D52]">
+                  Hash de Integridade (SHA-256):
+                </span>
+                <code className="break-all text-[10px] text-[#1F191C]">
+                  {deletionCertificate.integrityHashSha256}
+                </code>
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11px] leading-relaxed text-[#5A4D52]">
+              {deletionCertificate.residualPolicies}
+            </p>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  handleDownloadDeletionCertificateTxt(deletionCertificate)
+                }
+                className="oitiva-focus inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-4 py-2 text-xs font-semibold text-[#6B1D33] hover:bg-[#F4EAD2]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Baixar Certificado (.txt)
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/cases')}
+                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426]"
+              >
+                Voltar aos Processos
               </button>
             </div>
           </div>
