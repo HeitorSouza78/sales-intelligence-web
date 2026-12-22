@@ -2,6 +2,13 @@ import { type FormEvent, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
+import {
+  Button,
+  Card,
+  FieldError,
+  FieldLabel,
+  Input,
+} from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 
 interface LocationState {
@@ -84,28 +91,28 @@ export function LoginPage() {
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {formError && (
-          <div
+          <Card
             key={errorAttempt}
+            variant="alert"
+            tone="danger"
+            padding="sm"
             role="alert"
-            className="auth-error-shake rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800"
+            className="auth-error-shake text-xs font-medium"
           >
             {formError}
-          </div>
+          </Card>
         )}
 
         <div>
-          <label
-            htmlFor="login-email"
-            className="block text-sm font-medium text-slate-700"
-          >
+          <FieldLabel htmlFor="login-email" required>
             E-mail
-          </label>
-          <div className="relative mt-1.5">
+          </FieldLabel>
+          <div className="relative">
             <Mail
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
               aria-hidden="true"
             />
-            <input
+            <Input
               id="login-email"
               name="email"
               type="email"
@@ -114,35 +121,25 @@ export function LoginPage() {
               disabled={isSubmitting}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={Boolean(emailError)}
+              hasError={Boolean(emailError)}
               aria-describedby={emailError ? 'login-email-error' : undefined}
               placeholder="advogado@escritorio.adv.br"
-              className="oitiva-focus h-11 w-full rounded-xl border border-[#DDD5C7] bg-white pr-3.5 pl-10 text-sm text-[#1F191C] placeholder:text-[#998E92] transition"
+              className="h-11 pr-3.5 pl-10"
             />
           </div>
-          {emailError && (
-            <p
-              id="login-email-error"
-              className="mt-1.5 text-xs font-medium text-rose-700"
-            >
-              {emailError}
-            </p>
-          )}
+          <FieldError id="login-email-error" message={emailError} />
         </div>
 
         <div>
-          <label
-            htmlFor="login-password"
-            className="block text-sm font-medium text-slate-700"
-          >
+          <FieldLabel htmlFor="login-password" required>
             Senha
-          </label>
-          <div className="relative mt-1.5">
+          </FieldLabel>
+          <div className="relative">
             <Lock
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
               aria-hidden="true"
             />
-            <input
+            <Input
               id="login-password"
               name="password"
               type={showPassword ? 'text' : 'password'}
@@ -151,19 +148,19 @@ export function LoginPage() {
               disabled={isSubmitting}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={Boolean(passwordError)}
+              hasError={Boolean(passwordError)}
               aria-describedby={
                 passwordError ? 'login-password-error' : undefined
               }
               placeholder="Sua senha"
-              className="oitiva-focus h-11 w-full rounded-xl border border-[#DDD5C7] bg-white pr-11 pl-10 text-sm text-[#1F191C] placeholder:text-[#998E92] transition"
+              className="h-11 pr-11 pl-10"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
               aria-pressed={showPassword}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+              className="oitiva-focus absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-[#786A6F] transition hover:bg-[#F7F4EE] hover:text-[#1F191C]"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -172,29 +169,19 @@ export function LoginPage() {
               )}
             </button>
           </div>
-          {passwordError && (
-            <p
-              id="login-password-error"
-              className="mt-1.5 text-xs font-medium text-rose-700"
-            >
-              {passwordError}
-            </p>
-          )}
+          <FieldError id="login-password-error" message={passwordError} />
         </div>
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="oitiva-focus oitiva-press group inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
+          size="lg"
+          fullWidth
+          loading={isSubmitting}
+          loadingLabel="Entrando..."
+          rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
         >
-          <span>{isSubmitting ? 'Entrando...' : 'Entrar'}</span>
-          {!isSubmitting && (
-            <ArrowRight
-              className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
-          )}
-        </button>
+          Entrar
+        </Button>
       </form>
     </AuthLayout>
   );

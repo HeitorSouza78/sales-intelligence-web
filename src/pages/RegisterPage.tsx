@@ -5,12 +5,21 @@ import {
   Building2,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Mail,
   Sparkles,
   User,
 } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
+import {
+  Button,
+  Card,
+  FieldError,
+  FieldHint,
+  FieldLabel,
+  Input,
+} from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import {
   type InvitePreviewResponse,
@@ -149,7 +158,11 @@ export function RegisterPage() {
   return (
     <AuthLayout
       mode="register"
-      title={invitePreview ? 'Aceitar convite do escritório' : 'Criar conta na Oitiva'}
+      title={
+        invitePreview
+          ? 'Aceitar convite do escritório'
+          : 'Criar conta na Oitiva'
+      }
       subtitle={
         invitePreview
           ? 'Defina seu nome e senha para entrar no espaço do escritório.'
@@ -158,18 +171,30 @@ export function RegisterPage() {
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {isLoadingInvite && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+          <Card
+            variant="info"
+            padding="sm"
+            role="status"
+            className="flex items-center gap-2 text-xs text-[#5A4D52]"
+          >
+            <Loader2
+              className="h-3.5 w-3.5 animate-spin text-[#6B1D33]"
+              aria-hidden="true"
+            />
             Validando link de convite...
-          </div>
+          </Card>
         )}
 
         {invitePreview && (
-          <div className="rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-3.5 py-3 text-xs text-[#1F191C]">
+          <Card variant="highlight" padding="sm" className="text-xs">
             <div className="flex items-center gap-2 font-semibold text-[#6B1D33]">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#B5893D]" aria-hidden="true" />
+              <Sparkles
+                className="h-3.5 w-3.5 shrink-0 text-[#B5893D]"
+                aria-hidden="true"
+              />
               Convite do escritório verificado
             </div>
-            <p className="mt-1 leading-relaxed text-[#521426]">
+            <p className="mt-1 leading-relaxed text-[#531426]">
               Você foi convidado para entrar em{' '}
               <strong className="font-semibold">
                 {invitePreview.organizationName}
@@ -182,41 +207,44 @@ export function RegisterPage() {
               </strong>
               .
             </p>
-          </div>
+          </Card>
         )}
 
         {inviteLoadError && (
-          <div
+          <Card
+            variant="alert"
+            tone="warning"
+            padding="sm"
             role="alert"
-            className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
+            className="text-xs font-medium"
           >
             {inviteLoadError}
-          </div>
+          </Card>
         )}
 
         {formError && (
-          <div
+          <Card
             key={errorAttempt}
+            variant="alert"
+            tone="danger"
+            padding="sm"
             role="alert"
-            className="auth-error-shake rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800"
+            className="auth-error-shake text-xs font-medium"
           >
             {formError}
-          </div>
+          </Card>
         )}
 
         <div>
-          <label
-            htmlFor="register-name"
-            className="block text-sm font-medium text-slate-700"
-          >
+          <FieldLabel htmlFor="register-name" required>
             Nome completo
-          </label>
-          <div className="relative mt-1.5">
+          </FieldLabel>
+          <div className="relative">
             <User
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
               aria-hidden="true"
             />
-            <input
+            <Input
               id="register-name"
               name="name"
               type="text"
@@ -225,37 +253,27 @@ export function RegisterPage() {
               disabled={isSubmitting}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              aria-invalid={Boolean(nameError)}
+              hasError={Boolean(nameError)}
               aria-describedby={nameError ? 'register-name-error' : undefined}
-              placeholder="Seu nome"
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3.5 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              placeholder="Seu nome completo"
+              className="h-11 pr-3.5 pl-10"
             />
           </div>
-          {nameError && (
-            <p
-              id="register-name-error"
-              className="mt-1.5 text-xs font-medium text-rose-700"
-            >
-              {nameError}
-            </p>
-          )}
+          <FieldError id="register-name-error" message={nameError} />
         </div>
 
         {!inviteToken && (
           <div>
-            <label
-              htmlFor="register-org"
-              className="block text-sm font-medium text-slate-700"
-            >
+            <FieldLabel htmlFor="register-org">
               Nome do escritório{' '}
               <span className="font-normal text-[#8D8186]">(opcional)</span>
-            </label>
-            <div className="relative mt-1.5">
+            </FieldLabel>
+            <div className="relative">
               <Building2
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
                 aria-hidden="true"
               />
-              <input
+              <Input
                 id="register-org"
                 name="organizationName"
                 type="text"
@@ -264,25 +282,22 @@ export function RegisterPage() {
                 value={organizationName}
                 onChange={(e) => setOrganizationName(e.target.value)}
                 placeholder="Ex: Silva & Associados Advocacia"
-                className="oitiva-focus h-11 w-full rounded-xl border border-[#DDD5C7] bg-white pr-3.5 pl-10 text-sm text-[#1F191C] placeholder:text-[#998E92] transition"
+                className="h-11 pr-3.5 pl-10"
               />
             </div>
           </div>
         )}
 
         <div>
-          <label
-            htmlFor="register-email"
-            className="block text-sm font-medium text-slate-700"
-          >
+          <FieldLabel htmlFor="register-email" required>
             E-mail corporativo
-          </label>
-          <div className="relative mt-1.5">
+          </FieldLabel>
+          <div className="relative">
             <Mail
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
               aria-hidden="true"
             />
-            <input
+            <Input
               id="register-email"
               name="email"
               type="email"
@@ -292,35 +307,25 @@ export function RegisterPage() {
               disabled={isSubmitting || isEmailLocked}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={Boolean(emailError)}
+              hasError={Boolean(emailError)}
               aria-describedby={emailError ? 'register-email-error' : undefined}
               placeholder="advogado@escritorio.adv.br"
-              className="oitiva-focus h-11 w-full rounded-xl border border-[#DDD5C7] bg-white pr-3.5 pl-10 text-sm text-[#1F191C] placeholder:text-[#998E92] transition disabled:bg-[#F3EFE6] disabled:text-[#5A4D52]"
+              className="h-11 pr-3.5 pl-10"
             />
           </div>
-          {emailError && (
-            <p
-              id="register-email-error"
-              className="mt-1.5 text-xs font-medium text-rose-700"
-            >
-              {emailError}
-            </p>
-          )}
+          <FieldError id="register-email-error" message={emailError} />
         </div>
 
         <div>
-          <label
-            htmlFor="register-password"
-            className="block text-sm font-medium text-slate-700"
-          >
+          <FieldLabel htmlFor="register-password" required>
             Senha
-          </label>
-          <div className="relative mt-1.5">
+          </FieldLabel>
+          <div className="relative">
             <Lock
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
               aria-hidden="true"
             />
-            <input
+            <Input
               id="register-password"
               name="password"
               type={showPassword ? 'text' : 'password'}
@@ -329,17 +334,17 @@ export function RegisterPage() {
               disabled={isSubmitting}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={Boolean(passwordError)}
+              hasError={Boolean(passwordError)}
               aria-describedby={passwordDescribedBy}
               placeholder="Mínimo de 8 caracteres"
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-11 pl-10 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="h-11 pr-11 pl-10"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
               aria-pressed={showPassword}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+              className="oitiva-focus absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-[#786A6F] transition hover:bg-[#F7F4EE] hover:text-[#1F191C]"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -348,41 +353,25 @@ export function RegisterPage() {
               )}
             </button>
           </div>
-          <p
-            id="register-password-hint"
-            className="mt-1.5 text-xs text-slate-500"
-          >
-            Use de 8 a 128 caracteres, combinando ao menos 1 letra e 1 número.
-          </p>
-          {passwordError && (
-            <p
-              id="register-password-error"
-              className="mt-1 text-xs font-medium text-rose-700"
-            >
-              {passwordError}
-            </p>
-          )}
+          <FieldHint>
+            <span id="register-password-hint">
+              Use de 8 a 128 caracteres, combinando ao menos 1 letra e 1 número.
+            </span>
+          </FieldHint>
+          <FieldError id="register-password-error" message={passwordError} />
         </div>
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting || Boolean(inviteLoadError)}
-          className="oitiva-focus oitiva-press group inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
+          size="lg"
+          fullWidth
+          disabled={Boolean(inviteLoadError)}
+          loading={isSubmitting}
+          loadingLabel="Criando conta..."
+          rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
         >
-          <span>
-            {isSubmitting
-              ? 'Criando conta...'
-              : invitePreview
-                ? 'Entrar na equipe'
-                : 'Criar Conta'}
-          </span>
-          {!isSubmitting && (
-            <ArrowRight
-              className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
-          )}
-        </button>
+          {invitePreview ? 'Entrar na equipe' : 'Criar Conta'}
+        </Button>
       </form>
     </AuthLayout>
   );

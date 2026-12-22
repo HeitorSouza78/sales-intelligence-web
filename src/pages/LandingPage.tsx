@@ -21,6 +21,7 @@ import {
 import { AnimatedTabs } from '../components/ui/AnimatedTabs';
 import { OitivaLogo } from '../components/ui/OitivaLogo';
 import { SpotlightCard } from '../components/ui/SpotlightCard';
+import { slideUpVariants } from '../components/ui/motion';
 
 type PreviewTab = 'contradictions' | 'witness' | 'docx';
 type PricingMode = 'monthly' | 'packs';
@@ -36,10 +37,10 @@ export function LandingPage() {
   const [pricingMode, setPricingMode] = useState<PricingMode>('monthly');
 
   return (
-    <div className="min-h-screen bg-[#F7F4EE] text-[#1F191C]">
+    <div className="min-h-screen overflow-x-clip bg-[#F7F4EE] text-[#1F191C]">
       {/* Navbar Editorial */}
-      <header className="sticky top-0 z-30 border-b border-[#E5DEC9] bg-[#F7F4EE]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 lg:px-10">
+      <header className="oitiva-glass sticky top-0 z-30 border-b border-[#E5DDD0]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-10">
           <Link to="/" className="oitiva-focus rounded-lg">
             <OitivaLogo
               variant="dark"
@@ -53,6 +54,12 @@ export function LandingPage() {
             aria-label="Navegação principal"
             className="hidden items-center gap-6 text-sm font-medium text-[#5A4D52] md:flex"
           >
+            <a
+              href="#recursos"
+              className="oitiva-focus rounded transition hover:text-[#6B1D33]"
+            >
+              Recursos
+            </a>
             <a
               href="#como-funciona"
               className="oitiva-focus rounded transition hover:text-[#6B1D33]"
@@ -73,19 +80,19 @@ export function LandingPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <Link
               to="/login"
-              className="oitiva-focus rounded-xl px-3.5 py-2 text-sm font-semibold text-[#5A4D52] transition hover:bg-white hover:text-[#1F191C]"
+              className="oitiva-focus rounded-xl px-3 py-2 text-xs font-semibold text-[#5A4D52] transition hover:bg-white hover:text-[#1F191C] sm:px-3.5 sm:text-sm"
             >
               Entrar
             </Link>
             <Link
               to="/register"
-              className="oitiva-focus oitiva-press inline-flex items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426]"
+              className="oitiva-focus oitiva-press inline-flex items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#531426] sm:px-4 sm:text-sm"
             >
               Testar Grátis
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -111,9 +118,9 @@ export function LandingPage() {
           }}
         />
 
-        <div className="relative z-10 mx-auto grid max-w-7xl gap-10 px-6 py-16 lg:grid-cols-12 lg:items-center lg:px-10 lg:py-22">
+        <div className="relative z-10 mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:items-center lg:px-10 lg:py-22">
           {/* Coluna Esquerda: Headline Editorial */}
-          <div className="lg:col-span-6">
+          <div className="min-w-0 lg:col-span-6">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C99D4E]/45 bg-[#C99D4E]/12 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.15em] text-[#EAD09B]">
               <Scale className="h-3.5 w-3.5" aria-hidden="true" />
               Trabalhista &amp; Cível · Prova Oral
@@ -143,10 +150,10 @@ export function LandingPage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <a
-                href="#planos"
+                href="#como-funciona"
                 className="oitiva-focus-dark oitiva-press inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/12"
               >
-                Ver Pacotes Avulsos (a partir de R$ 59)
+                Conhecer o funcionamento
               </a>
             </div>
 
@@ -167,8 +174,8 @@ export function LandingPage() {
           </div>
 
           {/* Coluna Direita: Card Interativo de Demonstração */}
-          <div className="lg:col-span-6">
-            <div className="rounded-3xl border border-white/18 bg-[#F7F4EE] p-5 text-[#1F191C] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.45)] sm:p-6">
+          <div className="min-w-0 lg:col-span-6">
+            <div className="rounded-3xl border border-white/18 bg-[#F7F4EE] p-4 text-[#1F191C] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.45)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DEC9] pb-3.5">
                 <div>
                   <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#6B1D33]">
@@ -185,7 +192,7 @@ export function LandingPage() {
               </div>
 
               {/* AnimatedTabs Deslizante (3 abas) */}
-              <div className="mt-4">
+              <div className="mt-4 overflow-x-auto pb-0.5">
                 <AnimatedTabs<PreviewTab>
                   ariaLabel="Demonstração interativa da Oitiva"
                   fullWidth
@@ -193,6 +200,7 @@ export function LandingPage() {
                   layoutId="landing-hero-preview-tabs"
                   value={activeTab}
                   onChange={setActiveTab}
+                  className="min-w-max sm:min-w-0"
                   items={[
                     { id: 'contradictions', label: 'Confissão × Peça' },
                     { id: 'witness', label: 'Informante × Testemunha' },
@@ -415,10 +423,80 @@ export function LandingPage() {
         </div>
       </section>
 
+      {/* Capacidades Forenses da Plataforma (6 pilares reais) */}
+      <motion.section
+        id="recursos"
+        variants={slideUpVariants}
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, amount: 0.12 }}
+        className="mx-auto max-w-7xl scroll-mt-16 px-4 pt-16 pb-4 sm:px-6 lg:px-10"
+      >
+        <div className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B5893D]">
+            Inteligência Forense Aplicada
+          </p>
+          <h2 className="font-editorial mt-2 text-3xl font-semibold text-[#1F191C]">
+            Cada etapa da prova oral construída para rigor técnico e revisão
+            humana
+          </h2>
+        </div>
+
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            {
+              icon: UploadCloud,
+              title: 'Processamento de Gravações',
+              desc: 'Recebe vídeos MP4/WebM do PJe Mídias ou Teams e áudios diretos (.mp3, .m4a, .ogg, .wav) com pipeline assíncrono em nuvem.',
+            },
+            {
+              icon: Users,
+              title: 'Transcrição e Identificação de Depoentes',
+              desc: 'Diarização com vocabulário jurídico brasileiro e amostras automáticas de 5s para rotular Juiz, Preposto, Testemunha ou Informante.',
+            },
+            {
+              icon: Sparkles,
+              title: 'Análise de Contradições (Verificador V2)',
+              desc: 'Cruza múltiplos depoimentos com peças PDF validando negações, horários e trechos literais — descartando automaticamente citações sem lastro.',
+            },
+            {
+              icon: Scale,
+              title: 'Organização de Evidências por Tese',
+              desc: 'Consolida Matriz de Prova por requisito legal (CLT/CPC), incidentes processuais (contraditas e protestos) e histórico de conferência humana.',
+            },
+            {
+              icon: FileDown,
+              title: 'Exportação de Documentos Word (.docx)',
+              desc: 'Gera Caderno de Prova em A4 (ABNT, recuo 4 cm) com transcrição literal do segmento, status de conferência e marca nominal em processos sigilosos.',
+            },
+            {
+              icon: ShieldCheck,
+              title: 'Controle de Sigilo e Exclusão LGPD',
+              desc: 'ACL estrita em Segredo de Justiça (Art. 189 CPC), URLs S3 de 5 min, retenção efêmera configurável e Certificado de Exclusão com hash SHA-256.',
+            },
+          ].map((cap) => {
+            const Icon = cap.icon;
+            return (
+              <SpotlightCard key={cap.title} className="p-6">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FBF5E6] text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <h3 className="font-editorial mt-4 text-lg font-semibold text-[#1F191C]">
+                  {cap.title}
+                </h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
+                  {cap.desc}
+                </p>
+              </SpotlightCard>
+            );
+          })}
+        </div>
+      </motion.section>
+
       {/* Como Funciona — 4 Passos */}
       <section
         id="como-funciona"
-        className="mx-auto max-w-7xl px-6 py-16 lg:px-10"
+        className="mx-auto max-w-7xl scroll-mt-16 px-4 py-14 sm:px-6 lg:px-10"
       >
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B5893D]">
@@ -497,16 +575,18 @@ export function LandingPage() {
               </p>
             </div>
 
-            <AnimatedTabs<PricingMode>
-              ariaLabel="Modalidade de contratação"
-              layoutId="landing-pricing-toggle"
-              value={pricingMode}
-              onChange={setPricingMode}
-              items={[
-                { id: 'monthly', label: 'Assinatura Mensal' },
-                { id: 'packs', label: 'Pacotes Avulsos (12 meses)' },
-              ]}
-            />
+            <div className="max-w-full overflow-x-auto pb-0.5">
+              <AnimatedTabs<PricingMode>
+                ariaLabel="Modalidade de contratação"
+                layoutId="landing-pricing-toggle"
+                value={pricingMode}
+                onChange={setPricingMode}
+                items={[
+                  { id: 'monthly', label: 'Assinatura Mensal' },
+                  { id: 'packs', label: 'Pacotes Avulsos (12 meses)' },
+                ]}
+              />
+            </div>
           </div>
 
           <AnimatePresence mode="wait">
