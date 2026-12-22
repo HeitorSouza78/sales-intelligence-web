@@ -10,7 +10,6 @@ import {
   Download,
   FileText,
   History,
-  Loader2,
   Lock,
   Mic,
   Scale,
@@ -50,9 +49,46 @@ import {
 } from '../services/api';
 import { CaseAnalysisTab } from '../components/CaseAnalysisTab';
 import { ExportDocxModal } from '../components/ExportDocxModal';
-import { DetailPageSkeleton } from '../components/ui/Skeleton';
+import {
+  AnimatedTabs,
+  Button,
+  Card,
+  CheckboxField,
+  DetailPageSkeleton,
+  EmptyState,
+  ErrorState,
+  FieldLabel,
+  Input,
+  Modal,
+  Select,
+  StatusBadge,
+  type OitivaBadgeStatus,
+} from '../components/ui';
+import { setDynamicBreadcrumbLabel } from '../services/breadcrumbContext';
 
 type DossierTab = 'HEARINGS' | 'DOCUMENTS' | 'ANALYSIS' | 'SECURITY';
+
+function mapMeetingStatus(status: string): {
+  badge: OitivaBadgeStatus;
+  label: string;
+} {
+  switch (status) {
+    case 'COMPLETED':
+      return { badge: 'completed', label: 'Transcrita' };
+    case 'PROCESSING':
+      return { badge: 'processing', label: 'Processando' };
+    case 'FAILED':
+      return { badge: 'failed', label: 'Falhou' };
+    default:
+      return { badge: 'pending', label: 'Na fila' };
+  }
+}
+
+const MEMBER_ROLE_LABELS: Record<CaseMemberRole, string> = {
+  OWNER: 'Proprietário',
+  COLLABORATOR: 'Colaborador',
+  VIEWER: 'Leitor',
+};
 
 const DOC_TYPE_LABELS: Record<CaseDocumentType, string> = {
   PETICAO_INICIAL: 'Petição Inicial',
@@ -180,6 +216,15 @@ export function CaseDetailPage() {
       active = false;
     };
   }, [caseId]);
+
+  useEffect(() => {
+    if (!caseDetail) return;
+    const path = `/cases/${caseDetail.id}`;
+    setDynamicBreadcrumbLabel(path, caseDetail.cnjNumber || caseDetail.title);
+    return () => {
+      setDynamicBreadcrumbLabel(path, null);
+    };
+  }, [caseDetail]);
 
   const loadSecurityData = useCallback(async () => {
     if (!caseId) return;
@@ -489,17 +534,27 @@ export function CaseDetailPage() {
       <div className="space-y-4">
         <Link
           to="/cases"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-950"
+          className="oitiva-focus inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold text-[#5A4D52] transition hover:text-[#1F191C]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar para Processos
         </Link>
-        <div
-          role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800"
-        >
-          {error || 'Processo não encontrado.'}
-        </div>
+        <ErrorState
+          title="Não foi possível abrir o dossiê"
+          message={
+            error ||
+            'Processo não encontrado ou acesso restrito por Segredo de Justiça.'
+          }
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadCase()}
+            >
+              Tentar novamente
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -513,152 +568,209 @@ export function CaseDetailPage() {
         ? 'Autor'
         : 'Réu';
 
+  const dossierTabs = [
+    {
+      id: 'HEARINGS' as const,
+      label: 'Audiências',
+      count: caseDetail.meetings.length,
+      icon: <Video className="h-3.5 w-3.5" aria-hidden="true" />,
+    },
+    {
+      id: 'DOCUMENTS' as const,
+      label: 'Peças (PDF)',
+      count: caseDetail.documents.length,
+      icon: <FileText className="h-3.5 w-3.5" aria-hidden="true" />,
+    },
+    {
+      id: 'ANALYSIS' as const,
+      label: 'Análise Probatória',
+      icon: <Scale className="h-3.5 w-3.5" aria-hidden="true" />,
+    },
+    {
+      id: 'SECURITY' as const,
+      label: 'Acesso & Auditoria',
+      icon: <Shield className="h-3.5 w-3.5" aria-hidden="true" />,
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="min-w-0 space-y-6">
+      {/* Barra superior de ações */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/cases"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-950"
+          className="oitiva-focus inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold text-[#5A4D52] transition hover:text-[#1F191C]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Voltar para Processos
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => setIsExportOpen(true)}
-            className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#521426]"
+            leftIcon={<Download className="h-3.5 w-3.5" />}
           >
-            <Download className="h-3.5 w-3.5" />
             Exportar Word (.docx)
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setIsDeleteOpen(true)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+            leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+            className="border-[#9F1239]/25 text-[#9F1239] hover:border-[#9F1239]/40 hover:bg-[#FFF1F2]"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            Excluir Processo (S3 + Banco)
-          </button>
+            Excluir Processo
+          </Button>
         </div>
       </div>
 
-      {/* Cabeçalho do Dossiê */}
-      <header className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+      {/* Cabeçalho Editorial do Dossiê */}
+      <Card padding="lg">
         <div className="flex flex-wrap items-center gap-2">
           {caseDetail.cnjNumber && (
             <span className="rounded-md bg-[#2B0F18] px-2.5 py-1 font-mono text-xs font-semibold text-[#EAD09B]">
               {caseDetail.cnjNumber}
             </span>
           )}
-          <span className="rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-xs font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#6B1D33]/20">
-            {caseDetail.area === 'TRABALHISTA' ? 'Trabalhista' : caseDetail.area === 'CIVEL' ? 'Cível' : 'Outro'}
+          <span className="rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#6B1D33]/20">
+            {caseDetail.area === 'TRABALHISTA'
+              ? 'Trabalhista'
+              : caseDetail.area === 'CIVEL'
+                ? 'Cível'
+                : 'Outro'}
           </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+          <span className="rounded-full border border-[#E5DEC9] bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#3F3539]">
             {caseDetail.court.replace('_', '-')}
           </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+          <span className="rounded-full border border-[#E5DEC9] bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#5A4D52]">
             Polo: {partyLabel}
           </span>
           {caseDetail.isDemo && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-600/20">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF5E6] px-2.5 py-0.5 text-[11px] font-semibold text-[#7C5818] ring-1 ring-inset ring-[#B5893D]/40">
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
               Processo Demo
             </span>
           )}
-          {caseDetail.isSecretJustice && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
-              <Lock className="h-3.5 w-3.5" />
-              Segredo de Justiça
-            </span>
-          )}
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-            Retenção: {RETENTION_LABELS[caseDetail.mediaRetentionPolicy]}
-          </span>
+          {caseDetail.isSecretJustice && <StatusBadge status="restricted" />}
         </div>
 
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-950">
+        <h1 className="font-editorial mt-3.5 text-2xl font-semibold tracking-tight text-[#1F191C] sm:text-3xl">
           {caseDetail.title}
         </h1>
         {(caseDetail.clientPartyName || caseDetail.opposingPartyName) && (
-          <p className="mt-1 text-sm text-slate-600">
-            {caseDetail.clientPartyName || 'Cliente'} ×{' '}
+          <p className="mt-1.5 text-sm text-[#5A4D52]">
+            {caseDetail.clientPartyName || 'Cliente'}{' '}
+            <span className="text-[#8B7E83]">×</span>{' '}
             {caseDetail.opposingPartyName || 'Parte contrária'}
           </p>
         )}
-      </header>
 
-      {/* Banner discreto informativo */}
-      <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-        Rotulação rápida de depoentes (Fase 2), detecção de confissões/contradições (Fase 3) e exportação .docx (Fase 4) serão acopladas diretamente sobre este dossiê.
-      </div>
+        <dl className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E5DEC9]/80 pt-3.5 text-xs text-[#5A4D52]">
+          <div className="inline-flex items-center gap-1.5">
+            <Video className="h-3.5 w-3.5 text-[#6B1D33]" aria-hidden="true" />
+            <dt className="sr-only">Audiências</dt>
+            <dd>
+              <strong className="font-mono text-[#1F191C]">
+                {caseDetail.meetings.length}
+              </strong>{' '}
+              {caseDetail.meetings.length === 1 ? 'audiência' : 'audiências'}
+            </dd>
+          </div>
+          <div className="inline-flex items-center gap-1.5">
+            <FileText
+              className="h-3.5 w-3.5 text-[#6B1D33]"
+              aria-hidden="true"
+            />
+            <dt className="sr-only">Peças PDF</dt>
+            <dd>
+              <strong className="font-mono text-[#1F191C]">
+                {caseDetail.documents.length}
+              </strong>{' '}
+              {caseDetail.documents.length === 1 ? 'peça PDF' : 'peças PDF'}
+            </dd>
+          </div>
+          <div className="inline-flex items-center gap-1.5">
+            <Users className="h-3.5 w-3.5 text-[#6B1D33]" aria-hidden="true" />
+            <dt className="sr-only">Membros autorizados</dt>
+            <dd>
+              <strong className="font-mono text-[#1F191C]">
+                {caseDetail.members.length}
+              </strong>{' '}
+              {caseDetail.members.length === 1
+                ? 'membro autorizado'
+                : 'membros autorizados'}
+            </dd>
+          </div>
+          <div className="inline-flex items-center gap-1.5">
+            <Shield className="h-3.5 w-3.5 text-[#B5893D]" aria-hidden="true" />
+            <dt className="text-[#786B70]">Retenção:</dt>
+            <dd className="font-medium text-[#1F191C]">
+              {RETENTION_LABELS[caseDetail.mediaRetentionPolicy]}
+            </dd>
+          </div>
+        </dl>
+      </Card>
 
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="flex items-start justify-between gap-3 rounded-xl border border-[#9F1239]/25 bg-[#FFF1F2] px-4 py-3 text-sm text-[#9F1239]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
+          <div className="flex items-start gap-2">
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Fechar alerta"
+            className="oitiva-focus cursor-pointer rounded-md p-0.5 text-[#9F1239]/70 hover:text-[#9F1239]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {feedback && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{feedback}</span>
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-[#0F6B4A]/25 bg-[#ECFDF5] px-4 py-3 text-sm text-[#0F6B4A]">
+          <div className="flex items-start gap-2">
+            <CheckCircle2
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{feedback}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Fechar aviso"
+            className="oitiva-focus cursor-pointer rounded-md p-0.5 text-[#0F6B4A]/70 hover:text-[#0F6B4A]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      {/* Abas */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
-        {(
-          [
-            {
-              id: 'HEARINGS',
-              label: `Audiências (${caseDetail.meetings.length})`,
-              icon: Video,
-            },
-            {
-              id: 'DOCUMENTS',
-              label: `Peças Processuais — PDF (${caseDetail.documents.length})`,
-              icon: FileText,
-            },
-            {
-              id: 'ANALYSIS',
-              label: 'Análise Probatória',
-              icon: Scale,
-            },
-            {
-              id: 'SECURITY',
-              label: 'Acesso & Auditoria',
-              icon: Shield,
-            },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                active
-                  ? 'bg-[#6B1D33] text-white'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {tab.label}
-            </button>
-          );
-        })}
+      {/* Navegação de Abas do Dossiê */}
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <AnimatedTabs
+          items={dossierTabs}
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="Seções do dossiê processual"
+          variant="pill"
+          size="sm"
+          layoutId="oitiva-case-detail-tabs"
+        />
       </div>
 
-      {/* ABA 3 — Análise Probatória (Fase 3) */}
+      {/* ABA 3 — Análise Probatória (Fase 3 / 6B) */}
       {activeTab === 'ANALYSIS' && (
         <CaseAnalysisTab
           caseDetail={caseDetail}
@@ -669,86 +781,113 @@ export function CaseDetailPage() {
       {/* ABA 1 — Audiências (Vídeos & Áudios) */}
       {activeTab === 'HEARINGS' && (
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Gravações de Audiência Vinculadas
-            </h2>
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
+                Gravações de Audiência Vinculadas
+              </h2>
+              <p className="text-xs text-[#5A4D52]">
+                Abra uma gravação para rotular depoentes, editar trechos e
+                conferir a prova oral no áudio.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => {
                 setBatchFiles([]);
                 setBatchConsent(false);
                 setIsBatchOpen(true);
               }}
-              className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#521426]"
+              leftIcon={<UploadCloud className="h-3.5 w-3.5" />}
             >
-              <UploadCloud className="h-3.5 w-3.5" />
               Enviar Vídeos / Áudios (Lote)
-            </button>
+            </Button>
           </div>
 
           {caseDetail.meetings.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-              Nenhuma audiência enviada neste processo ainda. Clique em “Enviar
-              Vídeos / Áudios (Lote)” para subir um ou vários arquivos.
-            </div>
+            <EmptyState
+              icon={<Video className="h-6 w-6" />}
+              title="Nenhuma audiência enviada neste processo"
+              description="Suba uma ou várias gravações (.mp4, .webm, .mp3, .m4a, .ogg, .wav) para transcrever, identificar depoentes e cruzar com as peças."
+              action={
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setBatchFiles([]);
+                    setBatchConsent(false);
+                    setIsBatchOpen(true);
+                  }}
+                  leftIcon={<UploadCloud className="h-3.5 w-3.5" />}
+                >
+                  Enviar primeira gravação
+                </Button>
+              }
+            />
           ) : (
             <div className="space-y-2.5">
-              {caseDetail.meetings.map((m) => (
-                <Link
-                  key={m.id}
-                  to={`/meetings/${m.id}`}
-                  className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs transition hover:border-slate-300 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700">
-                        {m.mediaType === 'AUDIO' ? (
-                          <Mic className="h-3 w-3" />
-                        ) : (
-                          <Video className="h-3 w-3" />
+              {caseDetail.meetings.map((m) => {
+                const statusMeta = mapMeetingStatus(m.status);
+                return (
+                  <Link
+                    key={m.id}
+                    to={`/meetings/${m.id}`}
+                    className="oitiva-focus group flex flex-col gap-3 rounded-2xl border border-[#E5DEC9] bg-white p-4 shadow-xs transition hover:border-[#B5893D]/60 hover:bg-[#FDFBF7] sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#E5DEC9] bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#3F3539]">
+                          {m.mediaType === 'AUDIO' ? (
+                            <Mic className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <Video className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          {m.mediaType === 'AUDIO' ? 'Áudio' : 'Vídeo MP4'}
+                        </span>
+                        <StatusBadge
+                          status={statusMeta.badge}
+                          label={statusMeta.label}
+                        />
+                        {m.mediaPurgedAt && (
+                          <span className="rounded-full bg-[#FBF5E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#7C5818] ring-1 ring-[#B5893D]/35">
+                            Mídia removida — transcrição preservada
+                          </span>
                         )}
-                        {m.mediaType === 'AUDIO' ? 'Áudio' : 'Vídeo MP4'}
-                      </span>
-                      <span className="rounded-full bg-[#FBF6EB] px-2 py-0.5 text-[10.5px] font-semibold text-[#6B1D33] ring-1 ring-[#DFC99B]">
-                        {m.status}
-                      </span>
-                      {m.mediaPurgedAt && (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-600/20">
-                          Mídia removida — transcrição preservada
-                        </span>
-                      )}
-                      {m.speakerProgress && m.speakerProgress.totalSpeakers > 0 && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
-                            m.speakerProgress.labeledSpeakers ===
-                            m.speakerProgress.totalSpeakers
-                              ? 'bg-emerald-50 text-emerald-800 ring-emerald-600/25'
-                              : 'bg-amber-50 text-amber-800 ring-amber-600/25'
-                          }`}
-                        >
-                          Depoentes: {m.speakerProgress.labeledSpeakers}/
-                          {m.speakerProgress.totalSpeakers} identificados
-                        </span>
-                      )}
-                      {(m.humanReviewedSegmentsCount ?? 0) > 0 && (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                          {m.humanReviewedSegmentsCount} trecho(s) conferido(s)
-                        </span>
-                      )}
+                        {m.speakerProgress &&
+                          m.speakerProgress.totalSpeakers > 0 && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
+                                m.speakerProgress.labeledSpeakers ===
+                                m.speakerProgress.totalSpeakers
+                                  ? 'bg-[#ECFDF5] text-[#0F6B4A] ring-[#0F6B4A]/25'
+                                  : 'bg-[#FFFBEB] text-[#92400E] ring-[#B5893D]/40'
+                              }`}
+                            >
+                              Depoentes: {m.speakerProgress.labeledSpeakers}/
+                              {m.speakerProgress.totalSpeakers} identificados
+                            </span>
+                          )}
+                        {(m.humanReviewedSegmentsCount ?? 0) > 0 && (
+                          <StatusBadge
+                            status="human_verified"
+                            label={`${m.humanReviewedSegmentsCount} trecho(s) conferido(s)`}
+                          />
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-sm font-bold text-[#1F191C] transition-colors group-hover:text-[#6B1D33]">
+                        {m.hearingLabel || m.title}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#786B70]">
+                        {new Date(m.createdAt).toLocaleString('pt-BR')}
+                      </p>
                     </div>
-                    <p className="mt-1 text-sm font-bold text-slate-950">
-                      {m.hearingLabel || m.title}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-500">
-                      {new Date(m.createdAt).toLocaleString('pt-BR')}
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-3 py-1.5 text-xs font-semibold text-[#6B1D33]">
-                    Rotular &amp; Revisar →
-                  </span>
-                </Link>
-              ))}
+                    <span className="inline-flex shrink-0 items-center self-start rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-3 py-1.5 text-xs font-semibold text-[#6B1D33] transition group-hover:bg-[#6B1D33] group-hover:text-white sm:self-center">
+                      Rotular &amp; Revisar →
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>
@@ -757,191 +896,203 @@ export function CaseDetailPage() {
       {/* ABA 2 — Peças Processuais (PDF) */}
       {activeTab === 'DOCUMENTS' && (
         <section className="space-y-5">
-          <form
-            onSubmit={(e) => void handleUploadPdf(e)}
-            className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
-          >
-            <h2 className="text-sm font-bold text-slate-950">
-              Enviar Peça Processual (PDF até 50 MB)
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-600">
-              O sistema extrai o texto página por página, detecta automaticamente
-              PDFs escaneados sem OCR e indexa trechos para confrontar com a
-              prova oral.
-            </p>
+          <Card padding="md">
+            <form onSubmit={(e) => void handleUploadPdf(e)}>
+              <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
+                Enviar Peça Processual (PDF até 50 MB)
+              </h2>
+              <p className="mt-0.5 text-xs text-[#5A4D52]">
+                O sistema extrai o texto página por página, detecta
+                automaticamente PDFs escaneados sem OCR e indexa trechos para
+                confrontar com a prova oral.
+              </p>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  Tipo de Peça
-                </label>
-                <select
-                  value={docType}
-                  onChange={(e) =>
-                    setDocType(e.target.value as CaseDocumentType)
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div>
+                  <FieldLabel htmlFor="case-doc-type">Tipo de Peça</FieldLabel>
+                  <Select
+                    id="case-doc-type"
+                    value={docType}
+                    onChange={(e) =>
+                      setDocType(e.target.value as CaseDocumentType)
+                    }
+                    className="mt-1"
+                  >
+                    {Object.entries(DOC_TYPE_LABELS).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                        {k === 'DECISAO_SANEAMENTO' &&
+                        caseDetail.area === 'CIVEL'
+                          ? ' (Destaque Cível)'
+                          : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor="case-doc-title">
+                    Título da Peça (opcional)
+                  </FieldLabel>
+                  <Input
+                    id="case-doc-title"
+                    value={docTitle}
+                    onChange={(e) => setDocTitle(e.target.value)}
+                    placeholder="Ex.: Petição Inicial — Horas Extras"
+                    className="mt-1"
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel htmlFor="case-doc-file" required>
+                    Arquivo PDF
+                  </FieldLabel>
+                  <input
+                    id="case-doc-file"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+                    className="oitiva-focus mt-1 w-full rounded-xl border border-[#D9CFC0] bg-[#FAF8F4] px-2.5 py-2 text-xs text-[#3F3539] file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#6B1D33]/10 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#6B1D33]"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 flex justify-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={!docFile || isUploadingPdf}
+                  loading={isUploadingPdf}
+                  leftIcon={
+                    !isUploadingPdf ? (
+                      <UploadCloud className="h-3.5 w-3.5" />
+                    ) : undefined
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
                 >
-                  {Object.entries(DOC_TYPE_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                      {k === 'DECISAO_SANEAMENTO' &&
-                      caseDetail.area === 'CIVEL'
-                        ? ' (Destaque Cível)'
-                        : ''}
-                    </option>
-                  ))}
-                </select>
+                  {isUploadingPdf
+                    ? 'Extraindo páginas...'
+                    : 'Enviar e Extrair PDF'}
+                </Button>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  Título da Peça (opcional)
-                </label>
-                <input
-                  value={docTitle}
-                  onChange={(e) => setDocTitle(e.target.value)}
-                  placeholder="Ex.: Petição Inicial — Horas Extras"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-800">
-                  Arquivo PDF *
-                </label>
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-                />
-              </div>
-            </div>
-
-            <div className="mt-4 flex justify-end">
-              <button
-                type="submit"
-                disabled={!docFile || isUploadingPdf}
-                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-50"
-              >
-                {isUploadingPdf ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <UploadCloud className="h-3.5 w-3.5" />
-                )}
-                {isUploadingPdf ? 'Extraindo páginas...' : 'Enviar e Extrair PDF'}
-              </button>
-            </div>
-          </form>
+            </form>
+          </Card>
 
           {/* Lista de PDFs */}
           <div className="space-y-3">
             {caseDetail.documents.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                Nenhuma peça processual enviada neste dossiê ainda.
-              </div>
+              <EmptyState
+                icon={<FileText className="h-6 w-6" />}
+                title="Nenhuma peça processual anexada"
+                description="Envie a petição inicial, contestação, decisão de saneamento ou ata de audiência para habilitar o cruzamento com os depoimentos."
+              />
             ) : (
               caseDetail.documents.map((doc) => {
                 const claims = doc.structuredClaims?.items ?? [];
                 const expanded = Boolean(expandedDocIds[doc.id]);
 
                 return (
-                  <div
-                    key={doc.id}
-                    className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
-                  >
+                  <Card key={doc.id} padding="md">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700">
+                          <span className="rounded-md border border-[#E5DEC9] bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#3F3539]">
                             {DOC_TYPE_LABELS[doc.docType]}
                           </span>
                           {doc.status === 'READY' && (
-                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-                              Extraído · {doc.pageCount ?? 1} pág(s)
-                            </span>
+                            <StatusBadge
+                              status="completed"
+                              label={`Extraído · ${doc.pageCount ?? 1} pág(s)`}
+                            />
                           )}
                           {doc.status === 'NEEDS_OCR' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/25">
-                              <AlertTriangle className="h-3 w-3" />
-                              PDF escaneado — OCR pendente
-                            </span>
+                            <StatusBadge
+                              status="awaiting_review"
+                              label="PDF escaneado — OCR pendente"
+                            />
                           )}
                           {doc.status === 'FAILED' && (
-                            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
-                              Falha na extração
-                            </span>
+                            <StatusBadge
+                              status="failed"
+                              label="Falha na extração"
+                            />
                           )}
                         </div>
-                        <p className="mt-1.5 text-sm font-bold text-slate-950">
+                        <p className="mt-1.5 text-sm font-bold text-[#1F191C]">
                           {doc.title}
                         </p>
-                        <p className="font-mono text-[11px] text-slate-500">
+                        <p className="truncate font-mono text-[11px] text-[#786B70]">
                           {doc.fileName}
                         </p>
                         {doc.errorMessage && (
-                          <p className="mt-1 text-xs text-amber-800">
+                          <p className="mt-1 flex items-center gap-1 text-xs text-[#92400E]">
+                            <AlertTriangle
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
                             {doc.errorMessage}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {claims.length > 0 && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             onClick={() =>
                               setExpandedDocIds((prev) => ({
                                 ...prev,
                                 [doc.id]: !prev[doc.id],
                               }))
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            rightIcon={
+                              expanded ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              )
+                            }
                           >
                             Pontos Extraídos ({claims.length})
-                            {expanded ? (
-                              <ChevronUp className="h-3.5 w-3.5" />
-                            ) : (
-                              <ChevronDown className="h-3.5 w-3.5" />
-                            )}
-                          </button>
+                          </Button>
                         )}
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => void handleDownloadPdf(doc.id)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          leftIcon={<Download className="h-3.5 w-3.5" />}
                         >
-                          <Download className="h-3.5 w-3.5" />
                           Baixar PDF
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={() => void handleDeletePdf(doc.id)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                          leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                          className="border-[#9F1239]/25 text-[#9F1239] hover:border-[#9F1239]/40 hover:bg-[#FFF1F2]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
                           Excluir
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
                     {expanded && claims.length > 0 && (
-                      <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
+                      <div className="mt-4 space-y-2 border-t border-[#E5DEC9]/80 pt-3">
                         {claims.map((c) => (
                           <div
                             key={c.id}
-                            className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs"
+                            className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3 text-xs"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-bold text-slate-900">
+                              <span className="font-bold text-[#1F191C]">
                                 {c.topic}
                               </span>
                               <span
                                 className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
                                   c.anchored
-                                    ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/25'
-                                    : 'bg-slate-200 text-slate-600'
+                                    ? 'bg-[#FFFBEB] text-[#92400E] ring-1 ring-[#B5893D]/40'
+                                    : 'bg-[#EFEAE0] text-[#5A4D52]'
                                 }`}
                               >
                                 {c.anchored
@@ -949,9 +1100,9 @@ export function CaseDetailPage() {
                                   : `Pág. ${c.pageNumber} — conferir`}
                               </span>
                             </div>
-                            <p className="mt-1 text-slate-700">{c.summary}</p>
+                            <p className="mt-1 text-[#3F3539]">{c.summary}</p>
                             {c.excerpt && (
-                              <p className="mt-1 italic text-slate-500">
+                              <p className="mt-1 italic text-[#5A4D52]">
                                 “{c.excerpt}”
                               </p>
                             )}
@@ -959,7 +1110,7 @@ export function CaseDetailPage() {
                         ))}
                       </div>
                     )}
-                  </div>
+                  </Card>
                 );
               })
             )}
@@ -967,47 +1118,46 @@ export function CaseDetailPage() {
         </section>
       )}
 
-      {/* ABA 3 — Acesso & Auditoria */}
+      {/* ABA 4 — Acesso & Auditoria */}
       {activeTab === 'SECURITY' && (
-        <section className="space-y-6">
+        <section className="space-y-5">
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Controles de Sigilo & Retenção */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-950">
-                <Lock className="h-4 w-4 text-amber-700" />
+            <Card padding="md">
+              <h2 className="flex items-center gap-2 font-editorial text-base font-semibold text-[#1F191C]">
+                <Lock className="h-4 w-4 text-[#B5893D]" aria-hidden="true" />
                 Controles de Sigilo &amp; Retenção Efêmera
               </h2>
 
               <div className="mt-4 space-y-4">
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3.5">
                   <div>
-                    <p className="text-xs font-bold text-slate-900">
-                      Segredo de Justiça
+                    <p className="text-xs font-bold text-[#1F191C]">
+                      Segredo de Justiça (Art. 189 do CPC)
                     </p>
-                    <p className="text-[11px] text-slate-600">
-                      Bloqueia acesso (403) para qualquer usuário da organização
-                      que não esteja listado como membro abaixo.
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#5A4D52]">
+                      Bloqueia acesso (403) para qualquer usuário do escritório
+                      — inclusive Sócio / Admin — que não esteja listado como
+                      membro autorizado abaixo.
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant={caseDetail.isSecretJustice ? 'secondary' : 'outline'}
+                    size="sm"
                     disabled={isSavingSecurity}
                     onClick={() => void handleToggleSecret()}
-                    className={`shrink-0 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                      caseDetail.isSecretJustice
-                        ? 'bg-amber-600 text-white hover:bg-amber-700'
-                        : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-                    }`}
+                    className="shrink-0"
                   >
                     {caseDetail.isSecretJustice ? 'Ativado' : 'Desativado'}
-                  </button>
+                  </Button>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <FieldLabel htmlFor="case-retention-select">
                     Política de retenção de vídeo / áudio no S3
-                  </label>
-                  <select
+                  </FieldLabel>
+                  <Select
+                    id="case-retention-select"
                     disabled={isSavingSecurity}
                     value={caseDetail.mediaRetentionPolicy}
                     onChange={(e) =>
@@ -1015,22 +1165,22 @@ export function CaseDetailPage() {
                         e.target.value as MediaRetentionPolicy,
                       )
                     }
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    className="mt-1.5"
                   >
                     {Object.entries(RETENTION_LABELS).map(([k, label]) => (
                       <option key={k} value={k}>
                         {label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               </div>
-            </div>
+            </Card>
 
             {/* Membros com Acesso */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-950">
-                <Users className="h-4 w-4 text-[#6B1D33]" />
+            <Card padding="md">
+              <h2 className="flex items-center gap-2 font-editorial text-base font-semibold text-[#1F191C]">
+                <Users className="h-4 w-4 text-[#6B1D33]" aria-hidden="true" />
                 Membros Autorizados ({caseDetail.members.length})
               </h2>
 
@@ -1038,24 +1188,28 @@ export function CaseDetailPage() {
                 {caseDetail.members.map((m) => (
                   <li
                     key={m.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-3 py-2 text-xs"
                   >
-                    <div>
-                      <p className="font-semibold text-slate-900">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#1F191C]">
                         {m.user.name}
                       </p>
-                      <p className="text-[11px] text-slate-500">
-                        {m.user.email} · <span className="font-mono">{m.role}</span>
+                      <p className="truncate text-[11px] text-[#5A4D52]">
+                        {m.user.email} ·{' '}
+                        <span className="font-mono text-[#6B1D33]">
+                          {MEMBER_ROLE_LABELS[m.role] ?? m.role}
+                        </span>
                       </p>
                     </div>
                     {m.role !== 'OWNER' && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => void handleRemoveMember(m.userId)}
-                        className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                        className="text-[#9F1239] hover:bg-[#FFF1F2] hover:text-[#9F1239]"
                       >
                         Remover
-                      </button>
+                      </Button>
                     )}
                   </li>
                 ))}
@@ -1064,198 +1218,198 @@ export function CaseDetailPage() {
               {orgMembers.length > 0 && (
                 <form
                   onSubmit={(e) => void handleAddMember(e)}
-                  className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3"
+                  className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E5DEC9]/80 pt-3"
                 >
-                  <select
+                  <Select
+                    aria-label="Selecionar membro do escritório"
                     value={newMemberUserId}
                     onChange={(e) => setNewMemberUserId(e.target.value)}
-                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    className="min-w-[180px] flex-1"
                   >
-                    <option value="">Selecionar membro do escritório...</option>
+                    <option value="">
+                      Selecionar membro do escritório...
+                    </option>
                     {orgMembers.map((om) => (
                       <option key={om.id} value={om.id}>
                         {om.name} ({om.email})
                       </option>
                     ))}
-                  </select>
-                  <select
+                  </Select>
+                  <Select
+                    aria-label="Papel do membro no processo"
                     value={newMemberRole}
                     onChange={(e) =>
                       setNewMemberRole(e.target.value as CaseMemberRole)
                     }
-                    className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    className="w-auto"
                   >
                     <option value="COLLABORATOR">Colaborador</option>
                     <option value="VIEWER">Leitor</option>
-                  </select>
-                  <button
+                  </Select>
+                  <Button
                     type="submit"
+                    variant="primary"
+                    size="sm"
                     disabled={!newMemberUserId}
-                    className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#6B1D33] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-50"
+                    leftIcon={<UserPlus className="h-3.5 w-3.5" />}
                   >
-                    <UserPlus className="h-3.5 w-3.5" />
                     Adicionar
-                  </button>
+                  </Button>
                 </form>
               )}
-            </div>
+            </Card>
           </div>
 
           {/* Log de Auditoria de Acesso */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-950">
-              <History className="h-4 w-4 text-slate-600" />
+          <Card padding="md">
+            <h2 className="flex items-center gap-2 font-editorial text-base font-semibold text-[#1F191C]">
+              <History className="h-4 w-4 text-[#6B1D33]" aria-hidden="true" />
               Log de Auditoria de Acesso (Segredo de Justiça / LGPD)
             </h2>
 
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                    <th className="py-2 pr-3">Data/Hora</th>
-                    <th className="py-2 pr-3">Usuário</th>
-                    <th className="py-2 pr-3">Ação</th>
-                    <th className="py-2 pr-3">Recurso</th>
-                    <th className="py-2">IP</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {auditLogs.map((log) => (
-                    <tr key={log.id}>
-                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-600">
-                        {new Date(log.createdAt).toLocaleString('pt-BR')}
-                      </td>
-                      <td className="py-2 pr-3 text-slate-800">
-                        {log.user?.name || 'Sistema'}
-                      </td>
-                      <td className="py-2 pr-3 font-mono font-semibold text-slate-900">
-                        {log.action}
-                      </td>
-                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-600">
-                        {log.resourceType}
-                      </td>
-                      <td className="py-2 font-mono text-[11px] text-slate-500">
-                        {log.ipAddress || '—'}
-                      </td>
+            {auditLogs.length === 0 ? (
+              <p className="mt-3 text-xs text-[#5A4D52]">
+                Nenhum evento de auditoria registrado até o momento.
+              </p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E5DEC9] text-[11px] uppercase tracking-wider text-[#786B70]">
+                      <th className="py-2 pr-3 font-semibold">Data/Hora</th>
+                      <th className="py-2 pr-3 font-semibold">Usuário</th>
+                      <th className="py-2 pr-3 font-semibold">Ação</th>
+                      <th className="py-2 pr-3 font-semibold">Recurso</th>
+                      <th className="py-2 font-semibold">IP</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFEAE0]">
+                    {auditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-[#FAF8F4]">
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-[#5A4D52]">
+                          {new Date(log.createdAt).toLocaleString('pt-BR')}
+                        </td>
+                        <td className="py-2.5 pr-3 text-[#1F191C]">
+                          {log.user?.name || 'Sistema'}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono font-semibold text-[#6B1D33]">
+                          {log.action}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-[#5A4D52]">
+                          {log.resourceType}
+                        </td>
+                        <td className="py-2.5 font-mono text-[11px] text-[#786B70]">
+                          {log.ipAddress || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
         </section>
       )}
 
       {/* Modal Upload em Lote de Audiências */}
-      {isBatchOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-950">
-                Enviar Vídeos / Áudios em Lote
-              </h3>
-              <button
-                type="button"
-                disabled={isRunningBatch}
-                onClick={() => setIsBatchOpen(false)}
-                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <Modal
+        open={isBatchOpen}
+        onClose={() => {
+          if (!isRunningBatch) setIsBatchOpen(false);
+        }}
+        title="Enviar Vídeos / Áudios em Lote"
+        subtitle="Envie gravações vinculadas diretamente a este dossiê processual."
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isRunningBatch}
+              onClick={() => setIsBatchOpen(false)}
+            >
+              Fechar
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={isRunningBatch || batchFiles.length === 0}
+              loading={isRunningBatch}
+              onClick={() => void handleRunBatchUpload()}
+            >
+              Enviar {batchFiles.length} arquivo(s)
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4C8B6] bg-[#FAF8F4] p-5 text-center transition hover:border-[#B5893D]">
+            <UploadCloud className="h-7 w-7 text-[#6B1D33]" aria-hidden="true" />
+            <span className="mt-2 text-xs font-semibold text-[#1F191C]">
+              Selecione um ou múltiplos arquivos (.mp4, .webm, .mp3, .m4a, .ogg,
+              .opus, .wav)
+            </span>
+            <input
+              type="file"
+              multiple
+              accept="video/mp4,video/webm,audio/*,.mp3,.m4a,.ogg,.opus,.wav"
+              onChange={(e) => handleBatchFilePick(e.target.files)}
+              className="sr-only"
+            />
+          </label>
 
-            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4C8B6] bg-[#FAF8F4] p-5 text-center transition hover:border-[#B5893D]">
-              <UploadCloud className="h-7 w-7 text-[#6B1D33]" />
-              <span className="mt-2 text-xs font-semibold text-slate-800">
-                Selecione um ou múltiplos arquivos (.mp4, .webm, .mp3, .m4a,
-                .ogg, .opus, .wav)
-              </span>
-              <input
-                type="file"
-                multiple
-                accept="video/mp4,video/webm,audio/*,.mp3,.m4a,.ogg,.opus,.wav"
-                onChange={(e) => handleBatchFilePick(e.target.files)}
-                className="sr-only"
-              />
-            </label>
-
-            {batchFiles.length > 0 && (
-              <div className="mt-4 space-y-2.5">
-                {batchFiles.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] text-slate-600">
-                        {item.file.name} (
-                        {(item.file.size / (1024 * 1024)).toFixed(2)} MB)
-                      </span>
-                      <span className="font-mono text-[10.5px] font-semibold">
-                        {item.status}
-                      </span>
-                    </div>
-                    <input
-                      type="text"
-                      disabled={isRunningBatch || item.status === 'DONE'}
-                      value={item.hearingLabel}
-                      onChange={(e) =>
-                        setBatchFiles((prev) =>
-                          prev.map((x) =>
-                            x.id === item.id
-                              ? { ...x, hearingLabel: e.target.value }
-                              : x,
-                          ),
-                        )
-                      }
-                      placeholder='Rótulo (ex.: "Depoimento Preposto", "Testemunha 1 Autor")'
-                      className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-                    />
-                    {item.error && (
-                      <p className="mt-1 text-[11px] text-rose-700">
-                        {item.error}
-                      </p>
-                    )}
+          {batchFiles.length > 0 && (
+            <div className="space-y-2.5">
+              {batchFiles.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-[11px] text-[#5A4D52]">
+                      {item.file.name} (
+                      {(item.file.size / (1024 * 1024)).toFixed(2)} MB)
+                    </span>
+                    <span className="font-mono text-[10.5px] font-semibold text-[#6B1D33]">
+                      {item.status}
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-
-            <label className="mt-4 flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={batchConsent}
-                onChange={(e) => setBatchConsent(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300"
-              />
-              <span>
-                Confirmo ciência/base legal (LGPD / CPC art. 367 §5º) para
-                processamento destas gravações de audiência.
-              </span>
-            </label>
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={isRunningBatch}
-                onClick={() => setIsBatchOpen(false)}
-                className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
-              >
-                Fechar
-              </button>
-              <button
-                type="button"
-                disabled={isRunningBatch || batchFiles.length === 0}
-                onClick={() => void handleRunBatchUpload()}
-                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-50"
-              >
-                {isRunningBatch && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Enviar {batchFiles.length} arquivo(s)
-              </button>
+                  <Input
+                    type="text"
+                    disabled={isRunningBatch || item.status === 'DONE'}
+                    value={item.hearingLabel}
+                    onChange={(e) =>
+                      setBatchFiles((prev) =>
+                        prev.map((x) =>
+                          x.id === item.id
+                            ? { ...x, hearingLabel: e.target.value }
+                            : x,
+                        ),
+                      )
+                    }
+                    placeholder='Rótulo (ex.: "Depoimento Preposto", "Testemunha 1 Autor")'
+                    className="mt-2"
+                  />
+                  {item.error && (
+                    <p className="mt-1 text-[11px] text-[#9F1239]">
+                      {item.error}
+                    </p>
+                  )}
+                </div>
+              ))}
             </div>
+          )}
+
+          <div className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3">
+            <CheckboxField
+              id="batch-upload-consent"
+              checked={batchConsent}
+              onChange={(e) => setBatchConsent(e.target.checked)}
+              label="Confirmo ciência/base legal (LGPD / CPC art. 367 §5º) para processamento destas gravações de audiência."
+            />
           </div>
         </div>
-      )}
+      </Modal>
 
       {/* Modal de Exportação Forense Word (.docx) */}
       {isExportOpen && (
@@ -1274,40 +1428,43 @@ export function CaseDetailPage() {
       )}
 
       {/* Modal Excluir Processo */}
-      {isDeleteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-xl">
-            <h3 className="text-base font-bold text-rose-900">
-              Excluir Processo Permanentemente (S3 + Banco)?
-            </h3>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600">
-              Esta ação apaga permanentemente todos os PDFs do processo, todos
-              os vídeos/áudios de audiências vinculadas no Amazon S3 e o dossiê
-              completo no banco de dados (conformidade LGPD / Sigilo). Não pode
-              ser desfeita.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={isDeletingCase}
-                onClick={() => setIsDeleteOpen(false)}
-                className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isDeletingCase}
-                onClick={() => void handleConfirmDeleteCase()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
-              >
-                {isDeletingCase && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Confirmar Exclusão Total
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isDeleteOpen}
+        onClose={() => {
+          if (!isDeletingCase) setIsDeleteOpen(false);
+        }}
+        title="Excluir Processo Permanentemente (S3 + Banco)?"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isDeletingCase}
+              onClick={() => setIsDeleteOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={isDeletingCase}
+              loading={isDeletingCase}
+              onClick={() => void handleConfirmDeleteCase()}
+            >
+              Confirmar Exclusão Total
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-[#5A4D52]">
+          Esta ação apaga permanentemente todos os PDFs do processo, todos os
+          vídeos/áudios de audiências vinculadas no Amazon S3 e o dossiê
+          completo no banco de dados (conformidade LGPD / Sigilo). Um
+          Certificado de Exclusão com hash SHA-256 será emitido ao final. Não
+          pode ser desfeita.
+        </p>
+      </Modal>
 
       {/* Modal Certificado de Exclusão LGPD / Sigilo */}
       {deletionCertificate && (
@@ -1404,23 +1561,23 @@ export function CaseDetailPage() {
             </p>
 
             <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() =>
                   handleDownloadDeletionCertificateTxt(deletionCertificate)
                 }
-                className="oitiva-focus inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-4 py-2 text-xs font-semibold text-[#6B1D33] hover:bg-[#F4EAD2]"
+                leftIcon={<Download className="h-3.5 w-3.5" />}
               >
-                <Download className="h-3.5 w-3.5" />
                 Baixar Certificado (.txt)
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => navigate('/cases')}
-                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426]"
               >
                 Voltar aos Processos
-              </button>
+              </Button>
             </div>
           </div>
         </div>

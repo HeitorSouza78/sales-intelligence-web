@@ -1,23 +1,40 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  AlertCircle,
+  ArrowUpDown,
   Briefcase,
   ChevronRight,
   FileText,
-  Loader2,
   Lock,
   Plus,
+  RotateCcw,
   Search,
   Shield,
   Sparkles,
   Video,
-  X,
 } from 'lucide-react';
+import {
+  Button,
+  Card,
+  CasesListSkeleton,
+  CheckboxField,
+  EmptyState,
+  ErrorState,
+  FieldLabel,
+  Input,
+  Modal,
+  Select,
+  SpotlightCard,
+  StatusBadge,
+  useToast,
+} from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { CasesListSkeleton } from '../components/ui/Skeleton';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
-import { useToast } from '../components/ui/ToastProvider';
 import {
   type CasePartySide,
   type CourtCode,
@@ -30,6 +47,8 @@ import {
   type MediaRetentionPolicy,
   seedDemoCase,
 } from '../services/api';
+
+type CaseSortOption = 'recent' | 'title' | 'hearings' | 'documents';
 
 const AREA_LABELS: Record<LegalArea, string> = {
   TRABALHISTA: 'Trabalhista',
@@ -65,11 +84,21 @@ export function CasesPage() {
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Filtros
+  // Filtros e ordenação
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [areaFilter, setAreaFilter] = useState<'' | LegalArea>('');
   const [courtFilter, setCourtFilter] = useState<'' | CourtCode>('');
   const [secretOnly, setSecretOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<CaseSortOption>('recent');
+
+  // Debounce de 250ms na busca textual
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   // Modal + Novo Processo
   const [isModalOpen, setIsModalOpen] = useState(
@@ -82,6 +111,7 @@ export function CasesPage() {
       setSearchParams(searchParams, { replace: true });
     }
   }, [searchParams, setSearchParams]);
+
   const [cnjNumber, setCnjNumber] = useState('');
   const [title, setTitle] = useState('');
   const [area, setArea] = useState<LegalArea>('TRABALHISTA');
@@ -102,7 +132,7 @@ export function CasesPage() {
         area: areaFilter || undefined,
         court: courtFilter || undefined,
         isSecretJustice: secretOnly ? true : undefined,
-        q: search.trim() || undefined,
+        q: debouncedSearch.trim() || undefined,
       });
       setCases(list);
       setError(null);
@@ -115,7 +145,7 @@ export function CasesPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [areaFilter, courtFilter, secretOnly, search]);
+  }, [areaFilter, courtFilter, secretOnly, debouncedSearch]);
 
   useEffect(() => {
     let active = true;
@@ -123,7 +153,7 @@ export function CasesPage() {
       area: areaFilter || undefined,
       court: courtFilter || undefined,
       isSecretJustice: secretOnly ? true : undefined,
-      q: search.trim() || undefined,
+      q: debouncedSearch.trim() || undefined,
     })
       .then((list) => {
         if (active) {
@@ -146,7 +176,34 @@ export function CasesPage() {
     return () => {
       active = false;
     };
-  }, [areaFilter, courtFilter, secretOnly, search]);
+  }, [areaFilter, courtFilter, secretOnly, debouncedSearch]);
+
+  const hasActiveFilters = Boolean(
+    search.trim() || areaFilter || courtFilter || secretOnly,
+  );
+
+  const clearFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setAreaFilter('');
+    setCourtFilter('');
+    setSecretOnly(false);
+    setSortBy('recent');
+  };
+
+  const sortedCases = useMemo(() => {
+    const copy = [...cases];
+    if (sortBy === 'title') {
+      return copy.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    }
+    if (sortBy === 'hearings') {
+      return copy.sort((a, b) => b._count.meetings - a._count.meetings);
+    }
+    if (sortBy === 'documents') {
+      return copy.sort((a, b) => b._count.documents - a._count.documents);
+    }
+    return copy; // 'recent': preserva ordenação updatedAt DESC da API
+  }, [cases, sortBy]);
 
   const kpis = useMemo(() => {
     const total = cases.length;
@@ -208,7 +265,10 @@ export function CasesPage() {
     setError(null);
     try {
       const res = await seedDemoCase();
-      showToast('Processo Trabalhista Demo (TRT-15) pronto para revisão.', 'success');
+      showToast(
+        'Processo Trabalhista Demo (TRT-15) pronto para revisão.',
+        'success',
+      );
       navigate(`/cases/${res.caseId}`);
     } catch (err) {
       setError(
@@ -226,9 +286,12 @@ export function CasesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[#1F191C]">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#B5893D]">
+            Central de Dossiês
+          </p>
+          <h1 className="font-editorial mt-1 text-3xl font-semibold tracking-tight text-[#1F191C]">
             Processos &amp; Dossiês de Prova Oral
           </h1>
           <p className="mt-1 text-sm text-[#5A4D52]">
@@ -239,36 +302,36 @@ export function CasesPage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           {isManager && (
-            <button
-              type="button"
-              disabled={isSeedingDemo}
-              onClick={() => void handleSeedDemo()}
-              className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#B5893D]/45 bg-[#FBF6EB] px-4 py-2.5 text-sm font-semibold text-[#6B1D33] shadow-xs transition hover:bg-[#F5EBD6] disabled:opacity-60"
-            >
-              {isSeedingDemo ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
+            <Button
+              variant="secondary"
+              loading={isSeedingDemo}
+              loadingLabel="Carregando Demo..."
+              leftIcon={
                 <Sparkles className="h-4 w-4 text-[#B5893D]" aria-hidden="true" />
-              )}
+              }
+              onClick={() => void handleSeedDemo()}
+            >
               Carregar Processo Demo (TRT-15)
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
             onClick={() => {
               setFormError(null);
               setIsModalOpen(true);
             }}
-            className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426]"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
             Novo Processo
-          </button>
+          </Button>
         </div>
       </header>
 
-      {/* 4 KPIs Clicáveis */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {/* 4 Indicadores Reais */}
+      <section
+        aria-label="Indicadores de processos"
+        className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4"
+      >
         {[
           {
             label: 'Processos Ativos',
@@ -284,7 +347,7 @@ export function CasesPage() {
             value: kpis.secret,
             icon: Lock,
             accent: 'text-[#6B1D33]',
-            chip: 'bg-[#FBF6EB] text-[#B5893D]',
+            chip: 'bg-[#FBF5E6] text-[#B5893D]',
             selected: secretOnly,
             onClick: () => setSecretOnly((prev) => !prev),
           },
@@ -301,8 +364,8 @@ export function CasesPage() {
             label: 'PDFs Indexados',
             value: kpis.docs,
             icon: FileText,
-            accent: 'text-[#1F6F50]',
-            chip: 'bg-emerald-50 text-[#1F6F50]',
+            accent: 'text-[#0F6B4A]',
+            chip: 'bg-[#ECFDF5] text-[#0F6B4A]',
             selected: false,
             onClick: () => undefined,
           },
@@ -321,14 +384,14 @@ export function CasesPage() {
                   card.onClick();
                 }
               }}
-              className="oitiva-focus cursor-pointer p-5"
+              className="oitiva-focus cursor-pointer p-4 sm:p-5"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5A4D52]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5A4D52]">
                   {card.label}
                 </span>
                 <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${card.chip}`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${card.chip}`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -343,120 +406,181 @@ export function CasesPage() {
         })}
       </section>
 
-      {/* Filtros */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-[#E5DEC9] bg-white p-4 shadow-xs lg:flex-row lg:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8D8186]" />
-          <input
-            id="cases-search"
-            name="casesSearch"
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por CNJ, título, cliente ou parte contrária..."
-            className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-[#FAF8F4] py-2 pr-3 pl-9 text-xs text-[#1F191C] placeholder:text-[#8D8186]"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            id="cases-area-filter"
-            name="areaFilter"
-            aria-label="Filtrar por área"
-            value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value as '' | LegalArea)}
-            className="oitiva-focus rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-medium text-[#1F191C]"
-          >
-            <option value="">Todas as áreas</option>
-            <option value="TRABALHISTA">Trabalhista</option>
-            <option value="CIVEL">Cível</option>
-            <option value="OUTRO">Outro</option>
-          </select>
-
-          <select
-            id="cases-court-filter"
-            name="courtFilter"
-            aria-label="Filtrar por tribunal"
-            value={courtFilter}
-            onChange={(e) => setCourtFilter(e.target.value as '' | CourtCode)}
-            className="oitiva-focus rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-medium text-[#1F191C]"
-          >
-            <option value="">Todos os tribunais</option>
-            <option value="TRT_2">TRT-2</option>
-            <option value="TRT_15">TRT-15</option>
-            <option value="TJSP">TJSP</option>
-            <option value="OUTRO_TRT">Outro TRT</option>
-            <option value="OUTRO_TJ">Outro TJ</option>
-            <option value="OUTRO">Outro</option>
-          </select>
-
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-semibold text-[#521426]">
-            <input
-              id="cases-secret-filter"
-              name="secretOnly"
-              type="checkbox"
-              checked={secretOnly}
-              onChange={(e) => setSecretOnly(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-[#DDD5C7] accent-[#6B1D33]"
+      {/* Barra de Pesquisa, Filtros e Ordenação */}
+      <Card padding="sm" className="space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8D8186]"
+              aria-hidden="true"
             />
-            Somente Segredo de Justiça
-          </label>
+            <Input
+              id="cases-search"
+              name="casesSearch"
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por CNJ, título, cliente ou parte contrária..."
+              className="h-9.5 bg-[#FAF8F4] pl-9 text-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              id="cases-area-filter"
+              name="areaFilter"
+              aria-label="Filtrar por área"
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value as '' | LegalArea)}
+              className="h-9.5 w-auto text-xs font-medium"
+            >
+              <option value="">Todas as áreas</option>
+              <option value="TRABALHISTA">Trabalhista</option>
+              <option value="CIVEL">Cível</option>
+              <option value="OUTRO">Outro</option>
+            </Select>
+
+            <Select
+              id="cases-court-filter"
+              name="courtFilter"
+              aria-label="Filtrar por tribunal"
+              value={courtFilter}
+              onChange={(e) => setCourtFilter(e.target.value as '' | CourtCode)}
+              className="h-9.5 w-auto text-xs font-medium"
+            >
+              <option value="">Todos os tribunais</option>
+              <option value="TRT_2">TRT-2</option>
+              <option value="TRT_15">TRT-15</option>
+              <option value="TJSP">TJSP</option>
+              <option value="OUTRO_TRT">Outro TRT</option>
+              <option value="OUTRO_TJ">Outro TJ</option>
+              <option value="OUTRO">Outro</option>
+            </Select>
+
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD5C7] bg-white px-2.5">
+              <ArrowUpDown
+                className="h-3.5 w-3.5 text-[#786A6F]"
+                aria-hidden="true"
+              />
+              <select
+                id="cases-sort"
+                aria-label="Ordenar processos"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as CaseSortOption)}
+                className="h-9 bg-transparent text-xs font-medium text-[#1F191C] focus:outline-none"
+              >
+                <option value="recent">Mais recentes</option>
+                <option value="title">Título (A–Z)</option>
+                <option value="hearings">Mais audiências</option>
+                <option value="documents">Mais PDFs</option>
+              </select>
+            </div>
+          </div>
         </div>
-      </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] pt-2.5">
+          <CheckboxField
+            id="cases-secret-filter"
+            name="secretOnly"
+            checked={secretOnly}
+            onChange={(e) => setSecretOnly(e.target.checked)}
+            label="Somente Segredo de Justiça"
+          />
+
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<RotateCcw className="h-3 w-3" aria-hidden="true" />}
+              onClick={clearFilters}
+            >
+              Limpar filtros
+            </Button>
+          )}
+        </div>
+      </Card>
 
       {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
+        <ErrorState
+          title="Erro ao carregar processos"
+          message={error}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadCases()}
+            >
+              Tentar novamente
+            </Button>
+          }
+        />
       )}
 
       {/* Listagem */}
-      <section className="rounded-2xl border border-[#E5DEC9] bg-white shadow-xs">
+      <Card padding="none" className="overflow-hidden">
         {isLoading ? (
+          <CasesListSkeleton />
+        ) : sortedCases.length === 0 ? (
           <div className="p-6">
-            <CasesListSkeleton />
-          </div>
-        ) : cases.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FBF6EB] text-[#6B1D33] ring-1 ring-[#DFC99B]">
-              <Briefcase className="h-6 w-6" />
-            </div>
-            <p className="font-editorial mt-4 text-xl font-semibold text-[#1F191C]">
-              Nenhum processo cadastrado ainda
-            </p>
-            <p className="mt-1 text-xs text-[#5A4D52]">
-              Crie seu primeiro dossiê jurídico para enviar peças em PDF e
-              audiências gravadas com controle de sigilo.
-            </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#521426]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Criar primeiro processo
-              </button>
-              {isManager && (
-                <button
-                  type="button"
-                  disabled={isSeedingDemo}
-                  onClick={() => void handleSeedDemo()}
-                  className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFC99B] bg-[#FBF5E6] px-4 py-2.5 text-xs font-semibold text-[#7C5818] hover:border-[#B5893D] disabled:opacity-60"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-[#B5893D]" />
-                  Carregar Processo Demo (TRT-15)
-                </button>
-              )}
-            </div>
+            {hasActiveFilters ? (
+              <EmptyState
+                icon={<Search className="h-5 w-5" aria-hidden="true" />}
+                title="Nenhum processo corresponde aos filtros"
+                description="Ajuste a busca por CNJ/partes ou limpe os filtros de área, tribunal e Segredo de Justiça para visualizar os processos disponíveis."
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    }
+                    onClick={clearFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<Briefcase className="h-5 w-5" aria-hidden="true" />}
+                title="Nenhum processo cadastrado ainda"
+                description="Crie seu primeiro dossiê jurídico para enviar peças em PDF e audiências gravadas com controle de sigilo."
+                action={
+                  <>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      leftIcon={
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      }
+                      onClick={() => setIsModalOpen(true)}
+                    >
+                      Criar primeiro processo
+                    </Button>
+                    {isManager && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={isSeedingDemo}
+                        leftIcon={
+                          <Sparkles
+                            className="h-3.5 w-3.5 text-[#B5893D]"
+                            aria-hidden="true"
+                          />
+                        }
+                        onClick={() => void handleSeedDemo()}
+                      >
+                        Carregar Processo Demo (TRT-15)
+                      </Button>
+                    )}
+                  </>
+                }
+              />
+            )}
           </div>
         ) : (
           <ul className="divide-y divide-[#EFEAE0]">
-            {cases.map((item) => {
+            {sortedCases.map((item) => {
               const partyLabel =
                 item.area === 'TRABALHISTA'
                   ? item.representingSide === 'AUTOR'
@@ -470,12 +594,12 @@ export function CasesPage() {
                 <li key={item.id}>
                   <Link
                     to={`/cases/${item.id}`}
-                    className="flex flex-col gap-3 px-5 py-4 transition hover:bg-[#FAF8F4] sm:flex-row sm:items-center sm:justify-between"
+                    className="oitiva-focus flex flex-col gap-3 px-5 py-4 transition hover:bg-[#FAF8F4] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.cnjNumber && (
-                          <span className="rounded-md bg-[#F7F4EE] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1F191C] ring-1 ring-[#E5DEC9]">
+                          <span className="rounded-md bg-[#F7F4EE] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1F191C] ring-1 ring-[#E5DDD0]">
                             {item.cnjNumber}
                           </span>
                         )}
@@ -489,16 +613,16 @@ export function CasesPage() {
                           Polo: {partyLabel}
                         </span>
                         {item.isDemo && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF6EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#7C5818] ring-1 ring-inset ring-[#DFC99B]">
-                            <Sparkles className="h-3 w-3 text-[#B5893D]" />
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF5E6] px-2.5 py-0.5 text-[11px] font-semibold text-[#7C5818] ring-1 ring-inset ring-[#DFC99B]">
+                            <Sparkles
+                              className="h-3 w-3 text-[#B5893D]"
+                              aria-hidden="true"
+                            />
                             Processo Demo
                           </span>
                         )}
                         {item.isSecretJustice && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-600/25">
-                            <Lock className="h-3 w-3" />
-                            Segredo de Justiça
-                          </span>
+                          <StatusBadge status="restricted" />
                         )}
                       </div>
 
@@ -507,7 +631,7 @@ export function CasesPage() {
                       </p>
 
                       {(item.clientPartyName || item.opposingPartyName) && (
-                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                        <p className="mt-0.5 truncate text-xs text-[#5A4D52]">
                           {item.clientPartyName || 'Cliente'} ×{' '}
                           {item.opposingPartyName || 'Parte contrária'}
                         </p>
@@ -515,16 +639,33 @@ export function CasesPage() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-4">
-                      <div className="flex items-center gap-3 font-mono text-xs text-slate-600">
-                        <span title="Audiências vinculadas">
+                      <div className="flex items-center gap-3 font-mono text-xs text-[#5A4D52]">
+                        <span
+                          title="Audiências vinculadas"
+                          className="inline-flex items-center gap-1"
+                        >
+                          <Video
+                            className="h-3.5 w-3.5 text-[#6B1D33]"
+                            aria-hidden="true"
+                          />
                           {item._count.meetings} aud.
                         </span>
-                        <span>·</span>
-                        <span title="Peças PDF">
+                        <span aria-hidden="true">·</span>
+                        <span
+                          title="Peças PDF"
+                          className="inline-flex items-center gap-1"
+                        >
+                          <FileText
+                            className="h-3.5 w-3.5 text-[#B5893D]"
+                            aria-hidden="true"
+                          />
                           {item._count.documents} PDF(s)
                         </span>
                       </div>
-                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                      <ChevronRight
+                        className="h-4 w-4 text-[#8D8186]"
+                        aria-hidden="true"
+                      />
                     </div>
                   </Link>
                 </li>
@@ -532,222 +673,206 @@ export function CasesPage() {
             })}
           </ul>
         )}
-      </section>
+      </Card>
 
       {/* Modal + Novo Processo */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-case-title"
-            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h2
-                id="new-case-title"
-                className="text-lg font-bold text-slate-950"
+      <Modal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        preventClose={isCreating}
+        title="Novo Processo"
+        subtitle="Cadastre a identificação do dossiê, regime de sigilo e política de retenção de mídia."
+        size="lg"
+        titleId="new-case-title"
+      >
+        <form onSubmit={(e) => void handleCreate(e)} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="new-case-cnj">
+                Número CNJ (opcional)
+              </FieldLabel>
+              <Input
+                id="new-case-cnj"
+                value={cnjNumber}
+                onChange={(e) => setCnjNumber(formatCnj(e.target.value))}
+                placeholder="0000000-00.0000.0.00.0000"
+                className="font-mono text-xs"
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="new-case-title-input" required>
+                Título do Caso
+              </FieldLabel>
+              <Input
+                id="new-case-title-input"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex.: Reclamação Trabalhista — João × Alpha"
+                className="text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <FieldLabel htmlFor="new-case-area">Área</FieldLabel>
+              <Select
+                id="new-case-area"
+                value={area}
+                onChange={(e) => {
+                  const nextArea = e.target.value as LegalArea;
+                  setArea(nextArea);
+                  if (nextArea === 'CIVEL' && court.startsWith('TRT')) {
+                    setCourt('TJSP');
+                  } else if (nextArea === 'TRABALHISTA' && court === 'TJSP') {
+                    setCourt('TRT_15');
+                  }
+                }}
+                className="text-xs"
               >
-                Novo Processo
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
+                <option value="TRABALHISTA">Trabalhista</option>
+                <option value="CIVEL">Cível</option>
+                <option value="OUTRO">Outro</option>
+              </Select>
             </div>
 
-            <form
-              onSubmit={(e) => void handleCreate(e)}
-              className="mt-4 space-y-4"
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Número CNJ (opcional)
-                  </label>
-                  <input
-                    value={cnjNumber}
-                    onChange={(e) => setCnjNumber(formatCnj(e.target.value))}
-                    placeholder="0000000-00.0000.0.00.0000"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs text-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Título do Caso *
-                  </label>
-                  <input
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Ex.: Reclamação Trabalhista — João × Alpha"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-950"
-                  />
-                </div>
-              </div>
+            <div>
+              <FieldLabel htmlFor="new-case-court">Tribunal</FieldLabel>
+              <Select
+                id="new-case-court"
+                value={court}
+                onChange={(e) => setCourt(e.target.value as CourtCode)}
+                className="text-xs"
+              >
+                {Object.entries(COURT_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Área
-                  </label>
-                  <select
-                    value={area}
-                    onChange={(e) => {
-                      const nextArea = e.target.value as LegalArea;
-                      setArea(nextArea);
-                      if (nextArea === 'CIVEL' && court.startsWith('TRT')) {
-                        setCourt('TJSP');
-                      } else if (
-                        nextArea === 'TRABALHISTA' &&
-                        court === 'TJSP'
-                      ) {
-                        setCourt('TRT_15');
-                      }
-                    }}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  >
-                    <option value="TRABALHISTA">Trabalhista</option>
-                    <option value="CIVEL">Cível</option>
-                    <option value="OUTRO">Outro</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Tribunal
-                  </label>
-                  <select
-                    value={court}
-                    onChange={(e) => setCourt(e.target.value as CourtCode)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  >
-                    {Object.entries(COURT_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Polo Representado
-                  </label>
-                  <select
-                    value={representingSide}
-                    onChange={(e) =>
-                      setRepresentingSide(e.target.value as CasePartySide)
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  >
-                    <option value="AUTOR">{sideAutorLabel}</option>
-                    <option value="REU">{sideReuLabel}</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Nome do Cliente ({representingSide === 'AUTOR' ? sideAutorLabel : sideReuLabel})
-                  </label>
-                  <input
-                    value={clientPartyName}
-                    onChange={(e) => setClientPartyName(e.target.value)}
-                    placeholder="Ex.: Maria da Silva"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Parte Contrária ({representingSide === 'AUTOR' ? sideReuLabel : sideAutorLabel})
-                  </label>
-                  <input
-                    value={opposingPartyName}
-                    onChange={(e) => setOpposingPartyName(e.target.value)}
-                    placeholder="Ex.: Indústria Beta Ltda"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-950"
-                  />
-                </div>
-              </div>
-
-              {/* Bloco Sigilo & Retenção */}
-              <div className="space-y-3 rounded-xl border border-amber-200/80 bg-amber-50/50 p-4">
-                <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
-                  <Shield className="h-4 w-4 text-amber-700" />
-                  Sigilo Processual &amp; Retenção Efêmera de Mídia
-                </div>
-
-                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={isSecretJustice}
-                    onChange={(e) => setIsSecretJustice(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-950"
-                  />
-                  <span>
-                    <strong>Segredo de Justiça</strong> — restringe acesso
-                    exclusivamente a Sócios/Admins e membros autorizados neste
-                    processo.
-                  </span>
-                </label>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Política de retenção de vídeo / áudio no S3
-                  </label>
-                  <select
-                    value={mediaRetentionPolicy}
-                    onChange={(e) =>
-                      setMediaRetentionPolicy(
-                        e.target.value as MediaRetentionPolicy,
-                      )
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  >
-                    {Object.entries(RETENTION_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {formError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
-                >
-                  {formError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="oitiva-focus cursor-pointer rounded-xl border border-[#DDD5C7] px-4 py-2 text-xs font-semibold text-[#5A4D52] hover:bg-[#F7F4EE]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-60"
-                >
-                  {isCreating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Criar Processo
-                </button>
-              </div>
-            </form>
+            <div>
+              <FieldLabel htmlFor="new-case-side">Polo Representado</FieldLabel>
+              <Select
+                id="new-case-side"
+                value={representingSide}
+                onChange={(e) =>
+                  setRepresentingSide(e.target.value as CasePartySide)
+                }
+                className="text-xs"
+              >
+                <option value="AUTOR">{sideAutorLabel}</option>
+                <option value="REU">{sideReuLabel}</option>
+              </Select>
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <FieldLabel htmlFor="new-case-client">
+                Nome do Cliente (
+                {representingSide === 'AUTOR' ? sideAutorLabel : sideReuLabel})
+              </FieldLabel>
+              <Input
+                id="new-case-client"
+                value={clientPartyName}
+                onChange={(e) => setClientPartyName(e.target.value)}
+                placeholder="Ex.: Maria da Silva"
+                className="text-xs"
+              />
+            </div>
+            <div>
+              <FieldLabel htmlFor="new-case-opposing">
+                Parte Contrária (
+                {representingSide === 'AUTOR' ? sideReuLabel : sideAutorLabel})
+              </FieldLabel>
+              <Input
+                id="new-case-opposing"
+                value={opposingPartyName}
+                onChange={(e) => setOpposingPartyName(e.target.value)}
+                placeholder="Ex.: Indústria Beta Ltda"
+                className="text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Bloco Sigilo & Retenção */}
+          <Card variant="alert" tone="warning" padding="sm" className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#6B1D33]">
+              <Shield className="h-4 w-4 text-[#B5893D]" aria-hidden="true" />
+              Sigilo Processual &amp; Retenção Efêmera de Mídia
+            </div>
+
+            <CheckboxField
+              checked={isSecretJustice}
+              onChange={(e) => setIsSecretJustice(e.target.checked)}
+              label={
+                <span>
+                  <strong>Segredo de Justiça (Art. 189 do CPC)</strong> —
+                  restringe o acesso exclusivamente aos membros explicitamente
+                  autorizados neste processo (você entra como responsável).
+                </span>
+              }
+            />
+
+            <div>
+              <FieldLabel htmlFor="new-case-retention">
+                Política de retenção de vídeo / áudio no S3
+              </FieldLabel>
+              <Select
+                id="new-case-retention"
+                value={mediaRetentionPolicy}
+                onChange={(e) =>
+                  setMediaRetentionPolicy(
+                    e.target.value as MediaRetentionPolicy,
+                  )
+                }
+                className="text-xs"
+              >
+                {Object.entries(RETENTION_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </Card>
+
+          {formError && (
+            <Card
+              variant="alert"
+              tone="danger"
+              padding="sm"
+              role="alert"
+              className="text-xs font-medium"
+            >
+              {formError}
+            </Card>
+          )}
+
+          <div className="flex justify-end gap-2.5 border-t border-[#EFEAE0] pt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isCreating}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={isCreating}
+              loadingLabel="Criando..."
+            >
+              Criar Processo
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

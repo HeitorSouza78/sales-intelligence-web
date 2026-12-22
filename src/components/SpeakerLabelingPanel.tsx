@@ -163,26 +163,26 @@ export function SpeakerLabelingPanel({
   return (
     <section
       aria-label="Identificação Rápida de Depoentes"
-      className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+      className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs"
     >
-      <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-[#EFEAE0] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Users className="h-5 w-5 text-indigo-600" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-slate-900">
+            <Users className="h-5 w-5 text-[#6B1D33]" aria-hidden="true" />
+            <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
               Identificação Rápida de Depoentes
             </h2>
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ring-1 ring-inset ${
                 identifiedCount === totalSpeakers
-                  ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
-                  : 'bg-amber-50 text-amber-800 ring-amber-600/25'
+                  ? 'bg-[#ECFDF5] text-[#0F6B4A] ring-[#0F6B4A]/25'
+                  : 'bg-[#FFFBEB] text-[#92400E] ring-[#B5893D]/40'
               }`}
             >
               {identifiedCount} de {totalSpeakers} depoentes identificados
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#5A4D52]">
             Ouça uma amostra automática de ~5s por voz detectada e defina o
             papel jurídico. O peso probatório é calculado automaticamente no
             servidor.
@@ -193,7 +193,7 @@ export function SpeakerLabelingPanel({
           type="button"
           disabled={isSaving}
           onClick={() => void handleSave()}
-          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSaving ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -253,16 +253,16 @@ export function SpeakerLabelingPanel({
               key={sample.speakerKey}
               className={`rounded-xl border p-4 transition ${
                 isPlaying
-                  ? 'border-indigo-300 bg-indigo-50/40 ring-1 ring-indigo-200'
-                  : 'border-slate-200/80 bg-slate-50/50'
+                  ? 'border-[#B5893D] bg-[#FBF5E6]/70 ring-1 ring-[#B5893D]/40'
+                  : 'border-[#E5DEC9] bg-[#FAF8F4]/70'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                  <span className="rounded-md bg-[#2B0F18] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#EAD09B]">
                     {sample.speakerKey}
                   </span>
-                  <span className="font-mono text-[11px] text-slate-500">
+                  <span className="font-mono text-[11px] text-[#786B70]">
                     {sample.segmentCount} falas ·{' '}
                     {formatDurationMmSs(sample.totalDurationSeconds)}
                   </span>
@@ -287,10 +287,10 @@ export function SpeakerLabelingPanel({
                         );
                       }
                     }}
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                       isPlaying
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100'
+                        ? 'bg-[#6B1D33] text-white'
+                        : 'bg-[#FBF6EB] text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B] hover:bg-[#F4EAD2]'
                     }`}
                   >
                     {isPlaying ? (

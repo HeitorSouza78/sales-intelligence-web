@@ -6,7 +6,10 @@ import {
   clearAuthTokens,
   setAccessToken,
 } from '../services/authStorage';
-import { useMeetingSocket } from './useMeetingSocket';
+import {
+  useCaseAnalysisSocket,
+  useMeetingSocket,
+} from './useMeetingSocket';
 
 type Handler = (...args: unknown[]) => void;
 
@@ -168,5 +171,83 @@ describe('useMeetingSocket', () => {
     });
 
     expect(refreshSessionTokenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('filtra eventos meeting.analyzed pelo meetingId e limpa subscriptions no unmount', () => {
+    setAccessToken('access-ok');
+    const onAnalyzed = vi.fn();
+
+    act(() => {
+      root.render(
+        createElement(Harness, { meetingId: 'm-alvo', onAnalyzed }),
+      );
+    });
+
+    act(() => {
+      emitSocketEvent('meeting.analyzed', {
+        meetingId: 'm-outra',
+        status: 'COMPLETED',
+      });
+      emitSocketEvent('meeting.analyzed', {
+        meetingId: 'm-alvo',
+        status: 'COMPLETED',
+      });
+    });
+
+    expect(onAnalyzed).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+
+    expect(mockSocket.off).toHaveBeenCalledWith(
+      'meeting.analyzed',
+      expect.any(Function),
+    );
+    expect(mockSocket.disconnect).toHaveBeenCalled();
+  });
+
+  it('useCaseAnalysisSocket recebe case.analysis_completed apenas do caseId alvo e limpa no unmount', () => {
+    setAccessToken('access-ok');
+    const onCompleted = vi.fn();
+
+    function CaseHarness() {
+      useCaseAnalysisSocket({
+        caseId: 'case-1',
+        enabled: true,
+        onAnalysisCompleted: onCompleted,
+        serverUrl: 'http://localhost:3000',
+      });
+      return null;
+    }
+
+    act(() => {
+      root.render(createElement(CaseHarness));
+    });
+
+    act(() => {
+      emitSocketEvent('case.analysis_completed', {
+        caseId: 'case-outro',
+        analysisId: 'a0',
+        status: 'COMPLETED',
+      });
+      emitSocketEvent('case.analysis_completed', {
+        caseId: 'case-1',
+        analysisId: 'a1',
+        status: 'COMPLETED',
+      });
+    });
+
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+
+    expect(mockSocket.off).toHaveBeenCalledWith(
+      'case.analysis_completed',
+      expect.any(Function),
+    );
+    expect(mockSocket.disconnect).toHaveBeenCalled();
   });
 });

@@ -283,22 +283,23 @@ export function ShareAudioPage() {
               <span className="mb-2 block text-xs font-semibold text-[#1F191C]">
                 Origem do áudio
               </span>
-              <AnimatedTabs<AudioSourceOption>
-                ariaLabel="Origem do áudio"
-                fullWidth
-                size="sm"
-                layoutId="share-audio-source"
-                value={source}
-                onChange={setSource}
-                items={[
-                  { id: 'AUDIO_UPLOAD', label: 'Áudio Oficial (PJe / Teams)' },
-                  { id: 'PHONE_CALL_AUDIO', label: 'Entrevista com Cliente' },
-                  {
-                    id: 'WHATSAPP_AUDIO',
-                    label: 'Áudio WhatsApp / Nota de Voz',
-                  },
-                ]}
-              />
+              <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
+                <AnimatedTabs<AudioSourceOption>
+                  ariaLabel="Origem do áudio"
+                  size="sm"
+                  layoutId="share-audio-source"
+                  value={source}
+                  onChange={setSource}
+                  items={[
+                    { id: 'AUDIO_UPLOAD', label: 'Áudio Oficial (PJe / Teams)' },
+                    { id: 'PHONE_CALL_AUDIO', label: 'Entrevista com Cliente' },
+                    {
+                      id: 'WHATSAPP_AUDIO',
+                      label: 'Áudio WhatsApp / Nota de Voz',
+                    },
+                  ]}
+                />
+              </div>
             </div>
 
             {/* Título + Vínculo opcional a Processo */}
