@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
-  ChevronRight,
+  ChevronDown,
   CreditCard,
   Crown,
   LogOut,
   Menu,
   Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
   Scale,
   Search,
   ShieldCheck,
@@ -16,12 +19,26 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import type { BillingStatusResponse } from '../services/api';
 import {
-  type BillingStatusResponse,
-  fetchBillingStatus,
-} from '../services/api';
+  getCachedBillingStatus,
+  invalidateBillingStatusCache,
+  subscribeBillingStatus,
+} from '../services/billingCache';
+import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs';
 import { CommandPalette } from './ui/CommandPalette';
 import { OitivaLogo } from './ui/OitivaLogo';
+import { fadeInVariants, slideUpVariants } from './ui/motion';
+
+const SIDEBAR_STORAGE_KEY = 'oitiva_sidebar_collapsed';
+
+function readInitialSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -37,49 +54,102 @@ function formatPlanBadge(plan: string): string {
   return plan;
 }
 
+interface NavGroup {
+  id: string;
+  label: string;
+  items: Array<{
+    to: string;
+    label: string;
+    icon: typeof Scale;
+    end: boolean;
+  }>;
+}
+
 export function AppShell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    readInitialSidebarCollapsed,
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [billingStatus, setBillingStatus] =
     useState<BillingStatusResponse | null>(null);
 
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignora ambientes sem localStorage
+      }
+      return next;
+    });
+  };
+
+  // Atalho global Ctrl+K / Cmd+K e Escape para drawer/menu de perfil
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        setProfileMenuOpen(false);
+        setMobileMenuOpen(false);
         setCommandOpen((prev) => !prev);
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (profileMenuOpen) setProfileMenuOpen(false);
+        if (mobileMenuOpen) setMobileMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [mobileMenuOpen, profileMenuOpen]);
 
+  // Fecha menu de perfil ao clicar fora
   useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [profileMenuOpen]);
+
+  // BillingStatus otimizado com cache (TTL 60s) + assinatura reativa sem refetch por mudança de rota
+  useEffect(() => {
+    if (!user?.id) return;
     let active = true;
-    fetchBillingStatus()
+    const unsubscribe = subscribeBillingStatus((updated) => {
+      if (active) setBillingStatus(updated);
+    });
+
+    getCachedBillingStatus()
       .then((data) => {
         if (active) setBillingStatus(data);
       })
       .catch(() => {
-        // Indicador de billing é complementar e não bloqueia a navegação
+        // Indicador complementar; não bloqueia a navegação
       });
+
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [pathname]);
+  }, [user?.id]);
 
   const isManager = user?.role === 'MANAGER';
   const organizationName = user?.organization?.name || 'Escritório Jurídico';
-
-  const isTeamRoute = pathname.startsWith('/team');
-  const isBillingRoute = pathname.startsWith('/billing');
-  const isShareAudioRoute = pathname.startsWith('/share-audio');
-  const isMeetingDetailRoute = pathname.startsWith('/meetings/');
-  const isMeetingsListRoute = pathname === '/meetings';
-  const isCaseDetailRoute = pathname.startsWith('/cases/');
 
   const monthlyLimit =
     billingStatus?.monthlyMinutesLimit ??
@@ -95,35 +165,56 @@ export function AppShell() {
     monthlyUsed / monthlyLimit >= 0.85 &&
     (billingStatus.creditMinutesBalance ?? 0) === 0;
 
-  const navItems: Array<{
-    to: string;
-    label: string;
-    icon: typeof Scale;
-    end: boolean;
-  }> = [
-    { to: '/cases', label: 'Processos', icon: Scale, end: false },
-    { to: '/meetings', label: 'Todas as Audiências', icon: Video, end: false },
+  const navGroups: NavGroup[] = [
     {
-      to: '/share-audio',
-      label: 'Upload Rápido (Áudio)',
-      icon: Mic,
-      end: false,
+      id: 'forensic',
+      label: 'Escritório Forense',
+      items: [
+        { to: '/cases', label: 'Processos', icon: Scale, end: false },
+        { to: '/meetings', label: 'Audiências', icon: Video, end: false },
+        {
+          to: '/share-audio',
+          label: 'Upload de Áudio',
+          icon: Mic,
+          end: false,
+        },
+      ],
     },
     ...(isManager
       ? [
-          { to: '/team', label: 'Equipe', icon: Users, end: false },
           {
-            to: '/billing',
-            label: 'Plano & Créditos',
-            icon: CreditCard,
-            end: false,
+            id: 'admin',
+            label: 'Gestão do Escritório',
+            items: [
+              { to: '/team', label: 'Equipe', icon: Users, end: false },
+              {
+                to: '/billing',
+                label: 'Plano & Créditos',
+                icon: CreditCard,
+                end: false,
+              },
+            ],
           },
         ]
       : []),
+    {
+      id: 'compliance',
+      label: 'Conformidade',
+      items: [
+        {
+          to: '/seguranca',
+          label: 'Segurança & Sigilo',
+          icon: ShieldCheck,
+          end: false,
+        },
+      ],
+    },
   ];
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
+    setProfileMenuOpen(false);
+    invalidateBillingStatusCache();
     try {
       await logout();
     } finally {
@@ -131,85 +222,148 @@ export function AppShell() {
     }
   };
 
-  const sidebarContent = (
+  const renderSidebarContent = (isCompact: boolean, isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col justify-between bg-[#2B0F18] text-white">
-      <div>
-        {/* Brand */}
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-5">
-          <OitivaLogo
-            variant="light"
-            showSubtitle
-            subtitle={organizationName}
-          />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Topo da Sidebar */}
+        <div
+          className={`flex items-center border-b border-white/10 ${
+            isCompact ? 'justify-center px-3 py-4' : 'justify-between px-5 py-5'
+          }`}
+        >
+          {isCompact ? (
+            <Link
+              to="/cases"
+              title="Oitiva — Processos"
+              aria-label="Oitiva — Ir para Processos"
+              className="oitiva-focus-dark flex h-10 w-10 items-center justify-center rounded-xl bg-[#3D1623] ring-1 ring-inset ring-[#C99D4E]/35 transition hover:bg-[#4B1B2B]"
+            >
+              <Scale className="h-5 w-5 text-[#C99D4E]" aria-hidden="true" />
+            </Link>
+          ) : (
+            <OitivaLogo
+              variant="light"
+              showSubtitle
+              subtitle={organizationName}
+            />
+          )}
 
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label="Fechar menu"
-            className="oitiva-focus-dark cursor-pointer rounded-lg p-1.5 text-[#D8C5CC] hover:bg-white/10 hover:text-white lg:hidden"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          {isMobileDrawer && (
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Fechar menu"
+              className="oitiva-focus-dark cursor-pointer rounded-lg p-1.5 text-[#D8C5CC] hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        {/* Navigation */}
-        <nav aria-label="Menu principal" className="space-y-1 px-3 py-5">
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C99D4E]/80">
-            Escritório Forense
-          </p>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={() => setMobileMenuOpen(false)}
-                className={({ isActive }) =>
-                  `oitiva-focus-dark group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                    isActive
-                      ? 'bg-[#3D1623] text-white shadow-xs ring-1 ring-inset ring-[#C99D4E]/35'
-                      : 'text-[#D6C3C9] hover:bg-white/[0.06] hover:text-white'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#C99D4E]"
-                      />
-                    )}
-                    <Icon
-                      className={`h-4 w-4 shrink-0 transition ${
-                        isActive
-                          ? 'text-[#C99D4E]'
-                          : 'text-[#B59AA3] group-hover:text-[#E5C989]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className="flex-1 truncate">{item.label}</span>
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
+        {/* Navegação Agrupada */}
+        <nav
+          aria-label="Menu principal"
+          className={`space-y-5 py-5 ${isCompact ? 'px-2.5' : 'px-3'}`}
+        >
+          {navGroups.map((group) => (
+            <div key={group.id}>
+              {!isCompact ? (
+                <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C99D4E]/80">
+                  {group.label}
+                </p>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-2 h-px w-6 bg-white/10"
+                />
+              )}
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      title={isCompact ? item.label : undefined}
+                      aria-label={isCompact ? item.label : undefined}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `oitiva-focus-dark group relative flex items-center rounded-xl text-sm font-medium transition ${
+                          isCompact
+                            ? 'justify-center p-2.5'
+                            : 'gap-3 px-3.5 py-2.5'
+                        } ${
+                          isActive
+                            ? 'bg-[#3D1623] text-white shadow-xs ring-1 ring-inset ring-[#C99D4E]/35'
+                            : 'text-[#D6C3C9] hover:bg-white/[0.06] hover:text-white'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          {isActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#C99D4E]"
+                            />
+                          )}
+                          <Icon
+                            className={`h-4 w-4 shrink-0 transition ${
+                              isActive
+                                ? 'text-[#C99D4E]'
+                                : 'text-[#B59AA3] group-hover:text-[#E5C989]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {!isCompact && (
+                            <span className="flex-1 truncate">{item.label}</span>
+                          )}
+                          {isCompact && (
+                            <span
+                              role="tooltip"
+                              className="pointer-events-none absolute left-full z-40 ml-3 hidden whitespace-nowrap rounded-lg border border-[#C99D4E]/30 bg-[#1F0B12] px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:block group-hover:opacity-100"
+                            >
+                              {item.label}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
       </div>
 
-      {/* Footer: Link de Sigilo + Cartão do Usuário + Sair */}
-      <div className="border-t border-white/10 p-4">
-        <Link
-          to="/seguranca"
-          onClick={() => setMobileMenuOpen(false)}
-          className="oitiva-focus-dark mb-3 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#D6C3C9] transition hover:bg-white/[0.06] hover:text-[#E5C989]"
-        >
-          <ShieldCheck className="h-3.5 w-3.5 text-[#C99D4E]" aria-hidden="true" />
-          <span>Segurança &amp; Sigilo</span>
-        </Link>
+      {/* Rodapé da Sidebar */}
+      <div
+        className={`border-t border-white/10 ${isCompact ? 'p-2.5' : 'p-4'}`}
+      >
+        {!isMobileDrawer && (
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            title={isCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            aria-label={
+              isCompact ? 'Expandir barra lateral' : 'Recolher barra lateral'
+            }
+            className={`oitiva-focus-dark mb-3 flex w-full cursor-pointer items-center rounded-xl border border-white/10 bg-white/[0.04] text-xs font-medium text-[#D6C3C9] transition hover:bg-white/10 hover:text-white ${
+              isCompact ? 'justify-center p-2' : 'justify-between px-3 py-2'
+            }`}
+          >
+            {!isCompact && <span>Recolher menu</span>}
+            {isCompact ? (
+              <PanelLeftOpen className="h-4 w-4 text-[#C99D4E]" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4 text-[#C99D4E]" aria-hidden="true" />
+            )}
+          </button>
+        )}
 
-        {user && (
+        {user && !isCompact && (
           <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#6B1D33] text-xs font-semibold text-[#F5E7C8] ring-1 ring-[#C99D4E]/45">
@@ -239,10 +393,14 @@ export function AppShell() {
           type="button"
           disabled={isLoggingOut}
           onClick={handleLogout}
-          className="oitiva-focus-dark oitiva-press inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-2 text-sm font-medium text-[#E3D8DC] transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+          title={isCompact ? 'Sair da conta' : undefined}
+          aria-label="Sair da conta"
+          className={`oitiva-focus-dark oitiva-press inline-flex w-full cursor-pointer items-center justify-center rounded-xl border border-white/12 bg-white/[0.05] text-sm font-medium text-[#E3D8DC] transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 ${
+            isCompact ? 'p-2.5' : 'gap-2 px-3.5 py-2'
+          }`}
         >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          {isLoggingOut ? 'Saindo...' : 'Sair'}
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {!isCompact && <span>{isLoggingOut ? 'Saindo...' : 'Sair'}</span>}
         </button>
       </div>
     </div>
@@ -250,114 +408,97 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-[#F7F4EE] text-[#1F191C]">
-      {/* Desktop Wine Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-white/10 bg-[#2B0F18] lg:block">
-        {sidebarContent}
+      {/* Desktop Sidebar (Expansível / Recolhível) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 hidden border-r border-white/10 bg-[#2B0F18] transition-[width] duration-200 ease-out lg:block ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-64'
+        }`}
+      >
+        {renderSidebarContent(sidebarCollapsed, false)}
       </aside>
 
-      {/* Mobile Wine Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#2B0F18]/95 px-4 py-3 text-white backdrop-blur-sm lg:hidden">
+      {/* Mobile Header Compacto */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-white/10 bg-[#2B0F18]/95 px-4 py-3 text-white backdrop-blur-sm lg:hidden">
         <OitivaLogo variant="light" size="sm" />
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          aria-label="Abrir menu de navegação"
-          className="oitiva-focus-dark cursor-pointer rounded-lg border border-white/15 p-2 text-[#E3D8DC] hover:bg-white/10 hover:text-white"
-        >
-          <Menu className="h-5 w-5" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            aria-label="Abrir busca rápida"
+            className="oitiva-focus-dark cursor-pointer rounded-lg border border-white/15 p-2 text-[#E3D8DC] hover:bg-white/10 hover:text-white"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Abrir menu de navegação"
+            className="oitiva-focus-dark cursor-pointer rounded-lg border border-white/15 p-2 text-[#E3D8DC] hover:bg-white/10 hover:text-white"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            aria-hidden="true"
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 bg-[#1B090F]/65 backdrop-blur-xs"
-          />
-          <aside className="relative z-10 w-72 max-w-[85vw] border-r border-white/10 shadow-2xl">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content */}
-      <div className="lg:pl-64">
-        {/* Topbar Discreta */}
-        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-[#E5DEC9] bg-white/90 px-6 backdrop-blur-sm lg:flex lg:px-10">
-          <nav
-            aria-label="Localização atual"
-            className="flex items-center gap-1.5 text-xs font-medium text-[#6B5D62]"
-          >
-            <span className="max-w-[240px] truncate">{organizationName}</span>
-            <ChevronRight
-              className="h-3.5 w-3.5 text-[#B5A9AD]"
+      {/* Mobile Drawer Animado */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 flex lg:hidden">
+            <motion.div
+              variants={fadeInVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
               aria-hidden="true"
+              onClick={() => setMobileMenuOpen(false)}
+              className="fixed inset-0 bg-[#1B090F]/65 backdrop-blur-xs"
             />
-            {isBillingRoute ? (
-              <span className="font-semibold text-[#1F191C]">
-                Plano &amp; Créditos
-              </span>
-            ) : isTeamRoute ? (
-              <span className="font-semibold text-[#1F191C]">Equipe</span>
-            ) : isShareAudioRoute ? (
-              <span className="font-semibold text-[#1F191C]">
-                Upload Rápido (Áudio)
-              </span>
-            ) : isCaseDetailRoute ? (
-              <>
-                <Link
-                  to="/cases"
-                  className="oitiva-focus rounded transition hover:text-[#6B1D33]"
-                >
-                  Processos
-                </Link>
-                <ChevronRight
-                  className="h-3.5 w-3.5 text-[#B5A9AD]"
-                  aria-hidden="true"
-                />
-                <span className="font-semibold text-[#1F191C]">Dossiê</span>
-              </>
-            ) : isMeetingsListRoute ? (
-              <span className="font-semibold text-[#1F191C]">
-                Todas as Audiências
-              </span>
-            ) : isMeetingDetailRoute ? (
-              <>
-                <Link
-                  to="/meetings"
-                  className="oitiva-focus rounded transition hover:text-[#6B1D33]"
-                >
-                  Audiências
-                </Link>
-                <ChevronRight
-                  className="h-3.5 w-3.5 text-[#B5A9AD]"
-                  aria-hidden="true"
-                />
-                <span className="font-semibold text-[#1F191C]">
-                  Revisão Forense
-                </span>
-              </>
-            ) : (
-              <span className="font-semibold text-[#1F191C]">Processos</span>
-            )}
-          </nav>
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-72 max-w-[85vw] border-r border-white/10 shadow-2xl"
+            >
+              {renderSidebarContent(false, true)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
-          <div className="flex items-center gap-2.5">
+      {/* Área Principal */}
+      <div
+        className={`transition-[padding] duration-200 ease-out ${
+          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'
+        }`}
+      >
+        {/* Topbar Minimalista Desktop */}
+        <header className="oitiva-glass sticky top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-[#E5DDD0] px-6 lg:flex lg:px-10">
+          <WorkspaceBreadcrumbs
+            pathname={pathname}
+            organizationName={organizationName}
+          />
+
+          <div className="flex shrink-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              aria-label="Abrir busca rápida de processos e ações"
-              className="oitiva-focus inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-3 py-1.5 text-xs font-medium text-[#5A4D52] transition hover:border-[#B5893D] hover:bg-white hover:text-[#1F191C]"
+              aria-label="Abrir central de comandos (Ctrl+K)"
+              className="oitiva-focus inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5DDD0] bg-[#FAF8F4] px-3 py-1.5 text-xs font-medium text-[#5A4D52] transition hover:border-[#B5893D] hover:bg-white hover:text-[#1F191C]"
             >
-              <Search className="h-3.5 w-3.5 text-[#6B1D33]" aria-hidden="true" />
-              <span className="hidden xl:inline">Buscar processo ou ação...</span>
+              <Search
+                className="h-3.5 w-3.5 text-[#6B1D33]"
+                aria-hidden="true"
+              />
+              <span className="hidden xl:inline">
+                Buscar processo, audiência ou ação...
+              </span>
               <span className="xl:hidden">Buscar...</span>
               <kbd className="rounded border border-[#DDD5C7] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6B1D33]">
                 ⌘K
               </kbd>
             </button>
+
             {billingStatus?.subscriptionStatus === 'PAST_DUE' && (
               <Link
                 to={isManager ? '/billing' : '/cases'}
@@ -367,29 +508,35 @@ export function AppShell() {
                 Pagamento pendente
               </Link>
             )}
+
             {billingStatus?.plan === 'TRIAL' && (
               <Link
                 to={isManager ? '/billing' : '/cases'}
-                className="oitiva-focus inline-flex items-center gap-1.5 rounded-full border border-[#B5893D]/45 bg-[#FBF6EB] px-3 py-1 text-xs font-semibold text-[#6B1D33] transition hover:bg-[#F5EBD6]"
+                className="oitiva-focus inline-flex items-center gap-1.5 rounded-full border border-[#B5893D]/45 bg-[#FBF5E6] px-3 py-1 text-xs font-semibold text-[#6B1D33] transition hover:bg-[#F5EBD4]"
               >
-                <Crown className="h-3.5 w-3.5 text-[#B5893D]" aria-hidden="true" />
-                Trial: {billingStatus.trialDaysRemaining ?? 0}d restante(s)
-                {isManager ? ' · Planos & Pacotes' : ''}
+                <Crown
+                  className="h-3.5 w-3.5 text-[#B5893D]"
+                  aria-hidden="true"
+                />
+                Trial: {billingStatus.trialDaysRemaining ?? 0}d
+                {isManager ? ' · Planos' : ''}
               </Link>
             )}
+
             {highUsageAlert && billingStatus?.plan !== 'TRIAL' && (
               <Link
                 to={isManager ? '/billing' : '/cases'}
                 className="oitiva-focus inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
               >
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                Franquia acima de 85%
+                Franquia &gt; 85%
               </Link>
             )}
+
             {(billingStatus?.creditMinutesBalance ?? 0) > 0 && (
               <Link
                 to={isManager ? '/billing' : '/cases'}
-                className="oitiva-focus inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] bg-[#F7F4EE] px-3 py-1 font-mono text-[11px] font-semibold text-[#521426] transition hover:border-[#B5893D]"
+                className="oitiva-focus inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD0] bg-[#F7F4EE] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#531426] transition hover:border-[#B5893D]"
               >
                 +{Math.floor((billingStatus?.creditMinutesBalance ?? 0) / 60)}h
                 {(billingStatus?.creditMinutesBalance ?? 0) % 60 > 0
@@ -398,19 +545,120 @@ export function AppShell() {
                 crédito
               </Link>
             )}
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5DEC9] bg-[#FAF8F4] px-3 py-1 text-xs font-medium text-[#5A4D52]">
-              <span className="relative flex h-2 w-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
-              </span>
-              Tempo real ativo
-            </div>
-          </div>
-        </div>
 
-        <div className="mx-auto max-w-7xl px-6 py-8 lg:px-10">
-          <Outlet />
-        </div>
+            {/* Menu discreto de Perfil & Configurações */}
+            {user && (
+              <div ref={profileMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Menu da conta"
+                  className="oitiva-focus inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5DDD0] bg-white px-2.5 py-1 text-xs font-semibold text-[#1F191C] transition hover:border-[#C99D4E]"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#6B1D33] text-[10px] font-bold text-[#F5E7C8]">
+                    {getInitials(user.name)}
+                  </span>
+                  <span className="hidden max-w-[120px] truncate 2xl:inline">
+                    {user.name.split(' ')[0]}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[#786A6F] transition-transform ${
+                      profileMenuOpen ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {profileMenuOpen && (
+                    <motion.div
+                      role="menu"
+                      variants={fadeInVariants}
+                      initial="hidden"
+                      animate="visible"
+                      exit="exit"
+                      className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white p-1.5 shadow-[var(--shadow-oitiva-modal)]"
+                    >
+                      <div className="border-b border-[#EFEAE0] px-3 py-2.5">
+                        <p className="truncate text-xs font-bold text-[#1F191C]">
+                          {user.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[#5A4D52]">
+                          {user.email}
+                        </p>
+                        <p className="mt-1 font-mono text-[10px] font-semibold text-[#6B1D33]">
+                          Plano {formatPlanBadge(user.plan)} ·{' '}
+                          {isManager ? 'Sócio / Admin' : 'Advogado / Estagiário'}
+                        </p>
+                      </div>
+
+                      <div className="py-1">
+                        {isManager && (
+                          <>
+                            <Link
+                              role="menuitem"
+                              to="/team"
+                              onClick={() => setProfileMenuOpen(false)}
+                              className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#1F191C] transition hover:bg-[#F7F4EE]"
+                            >
+                              <Users className="h-3.5 w-3.5 text-[#6B1D33]" />
+                              Equipe do Escritório
+                            </Link>
+                            <Link
+                              role="menuitem"
+                              to="/billing"
+                              onClick={() => setProfileMenuOpen(false)}
+                              className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#1F191C] transition hover:bg-[#F7F4EE]"
+                            >
+                              <CreditCard className="h-3.5 w-3.5 text-[#6B1D33]" />
+                              Plano &amp; Créditos
+                            </Link>
+                          </>
+                        )}
+                        <Link
+                          role="menuitem"
+                          to="/seguranca"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#1F191C] transition hover:bg-[#F7F4EE]"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#6B1D33]" />
+                          Segurança &amp; Sigilo
+                        </Link>
+                      </div>
+
+                      <div className="border-t border-[#EFEAE0] pt-1">
+                        <button
+                          role="menuitem"
+                          type="button"
+                          disabled={isLoggingOut}
+                          onClick={handleLogout}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-[#9F1239] transition hover:bg-[#FFF1F2]"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          {isLoggingOut ? 'Saindo...' : 'Sair da conta'}
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* Conteúdo da Página com Transição Discreta */}
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+          <motion.div
+            key={pathname}
+            variants={slideUpVariants}
+            initial="hidden"
+            animate="visible"
+          >
+            <Outlet />
+          </motion.div>
+        </main>
       </div>
 
       <CommandPalette

@@ -28,6 +28,7 @@ import {
   fetchBillingStatus,
   updateOrganizationPrivacy,
 } from '../services/api';
+import { publishBillingStatus } from '../services/billingCache';
 import { CardsGridSkeleton } from '../components/ui/Skeleton';
 import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { useToast } from '../components/ui/ToastProvider';
@@ -117,6 +118,7 @@ export function BillingPage() {
     try {
       const data = await fetchBillingStatus();
       setStatus(data);
+      publishBillingStatus(data);
     } catch (err) {
       setError(
         err instanceof Error
@@ -134,6 +136,7 @@ export function BillingPage() {
       .then((data) => {
         if (active) {
           setStatus(data);
+          publishBillingStatus(data);
           setError(null);
         }
       })

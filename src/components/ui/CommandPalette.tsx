@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CreditCard,
+  FileAudio,
+  Loader2,
   Lock,
   Mic,
   Plus,
@@ -13,7 +15,13 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { fetchCases, type LegalCaseListItem } from '../../services/api';
+import {
+  fetchCases,
+  fetchMeetings,
+  type LegalCaseListItem,
+  type MeetingListItem,
+} from '../../services/api';
+import { fadeInVariants, scaleSoftVariants } from './motion';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -21,15 +29,23 @@ interface CommandPaletteProps {
   isManager: boolean;
 }
 
+type CommandSection = 'Processos' | 'Audiências' | 'Navegação & Ações Rápidas';
+
 interface CommandItem {
   id: string;
-  section: 'Processos' | 'Ações Rápidas';
+  section: CommandSection;
   title: string;
   subtitle?: string;
   badge?: string;
   icon: typeof Scale;
   onSelect: () => void;
 }
+
+const SECTIONS_ORDER: CommandSection[] = [
+  'Processos',
+  'Audiências',
+  'Navegação & Ações Rápidas',
+];
 
 export function CommandPalette({
   open,
@@ -38,38 +54,71 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [cases, setCases] = useState<LegalCaseListItem[]>([]);
+  const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
+  const [isFetchingData, setIsFetchingData] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
+  // Debounce de 200ms para filtragem fluida sem re-renders excessivos
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  // Carrega dados reais autorizados pelo backend ao abrir (respeitando ACL de Segredo de Justiça)
   useEffect(() => {
     if (!open) return;
     let active = true;
-    const timer = window.setTimeout(() => {
+    const focusTimer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 30);
 
-    fetchCases()
-      .then((list) => {
-        if (active) setCases(list);
+    Promise.all([
+      fetchCases().catch(() => [] as LegalCaseListItem[]),
+      fetchMeetings({ limit: 25 })
+        .then((res) => res.items)
+        .catch(() => [] as MeetingListItem[]),
+    ])
+      .then(([caseList, meetingList]) => {
+        if (!active) return;
+        setCases(caseList);
+        setMeetings(meetingList);
       })
-      .catch(() => undefined);
+      .finally(() => {
+        if (active) setIsFetchingData(false);
+      });
 
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      window.clearTimeout(focusTimer);
     };
   }, [open]);
 
   const items = useMemo<CommandItem[]>(() => {
-    const q = query.trim().toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
 
     const quickActions: CommandItem[] = [
       {
+        id: 'action-cases',
+        section: 'Navegação & Ações Rápidas',
+        title: 'Processos & Dossiês',
+        subtitle: 'Abrir visão geral dos processos do escritório',
+        icon: Scale,
+        onSelect: () => {
+          onClose();
+          navigate('/cases');
+        },
+      },
+      {
         id: 'action-new-case',
-        section: 'Ações Rápidas',
+        section: 'Navegação & Ações Rápidas',
         title: 'Novo Processo',
-        subtitle: 'Abrir dossiê em Processos & Dossiês',
+        subtitle: 'Cadastrar novo dossiê trabalhista ou cível',
         icon: Plus,
         onSelect: () => {
           onClose();
@@ -77,19 +126,8 @@ export function CommandPalette({
         },
       },
       {
-        id: 'action-share-audio',
-        section: 'Ações Rápidas',
-        title: 'Enviar Áudio Rápido',
-        subtitle: 'Upload ágil de gravação em áudio (.mp3, .m4a, .ogg, .wav)',
-        icon: Mic,
-        onSelect: () => {
-          onClose();
-          navigate('/share-audio');
-        },
-      },
-      {
         id: 'action-meetings',
-        section: 'Ações Rápidas',
+        section: 'Navegação & Ações Rápidas',
         title: 'Todas as Audiências',
         subtitle: 'Central de gravações, transcrições e vínculo a processos',
         icon: Video,
@@ -98,11 +136,22 @@ export function CommandPalette({
           navigate('/meetings');
         },
       },
+      {
+        id: 'action-share-audio',
+        section: 'Navegação & Ações Rápidas',
+        title: 'Upload Rápido de Áudio',
+        subtitle: 'Enviar áudio oficial (PJe Mídias, Teams ou entrevista)',
+        icon: Mic,
+        onSelect: () => {
+          onClose();
+          navigate('/share-audio');
+        },
+      },
       ...(isManager
         ? [
             {
               id: 'action-team',
-              section: 'Ações Rápidas' as const,
+              section: 'Navegação & Ações Rápidas' as const,
               title: 'Equipe do Escritório',
               subtitle: 'Gerenciar sócios, advogados, estagiários e convites',
               icon: Users,
@@ -113,7 +162,7 @@ export function CommandPalette({
             },
             {
               id: 'action-billing',
-              section: 'Ações Rápidas' as const,
+              section: 'Navegação & Ações Rápidas' as const,
               title: 'Plano & Créditos',
               subtitle: 'Franquia mensal, pacotes avulsos e governança LGPD',
               icon: CreditCard,
@@ -126,9 +175,9 @@ export function CommandPalette({
         : []),
       {
         id: 'action-security',
-        section: 'Ações Rápidas',
-        title: 'Política de Segurança & Sigilo',
-        subtitle: 'Art. 189 CPC, LGPD, OAB e Retenção Efêmera',
+        section: 'Navegação & Ações Rápidas',
+        title: 'Segurança & Sigilo',
+        subtitle: 'Art. 189 CPC, LGPD, biometria de voz e retenção por camada',
         icon: ShieldCheck,
         onSelect: () => {
           onClose();
@@ -147,7 +196,7 @@ export function CommandPalette({
           (c.opposingPartyName ?? '').toLowerCase().includes(q)
         );
       })
-      .slice(0, 6)
+      .slice(0, 5)
       .map((c) => ({
         id: `case-${c.id}`,
         section: 'Processos',
@@ -163,6 +212,55 @@ export function CommandPalette({
         },
       }));
 
+    const matchingMeetings: CommandItem[] = meetings
+      .filter((m) => {
+        if (!q) return false; // Sem busca digitada, mostra processos + ações; ao digitar, inclui audiências
+        return (
+          m.title.toLowerCase().includes(q) ||
+          (m.hearingLabel ?? '').toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 5)
+      .map((m) => ({
+        id: `meeting-${m.id}`,
+        section: 'Audiências',
+        title: m.hearingLabel?.trim() || m.title,
+        subtitle: m.hearingLabel ? m.title : undefined,
+        badge:
+          m.status === 'COMPLETED'
+            ? 'Transcrita'
+            : m.status === 'FAILED'
+              ? 'Falhou'
+              : 'Em processamento',
+        icon: m.mediaType === 'AUDIO' ? FileAudio : Video,
+        onSelect: () => {
+          onClose();
+          navigate(`/meetings/${m.id}`);
+        },
+      }));
+
+    // Mesmo sem busca, exibe até 3 audiências recentes para acesso rápido
+    const recentMeetingsFallback: CommandItem[] =
+      !q && meetings.length > 0
+        ? meetings.slice(0, 3).map((m) => ({
+            id: `meeting-${m.id}`,
+            section: 'Audiências',
+            title: m.hearingLabel?.trim() || m.title,
+            subtitle: m.hearingLabel ? m.title : undefined,
+            badge:
+              m.status === 'COMPLETED'
+                ? 'Transcrita'
+                : m.status === 'FAILED'
+                  ? 'Falhou'
+                  : 'Em processamento',
+            icon: m.mediaType === 'AUDIO' ? FileAudio : Video,
+            onSelect: () => {
+              onClose();
+              navigate(`/meetings/${m.id}`);
+            },
+          }))
+        : matchingMeetings;
+
     const matchingActions = quickActions.filter((action) => {
       if (!q) return true;
       return (
@@ -171,11 +269,16 @@ export function CommandPalette({
       );
     });
 
-    return [...matchingCases, ...matchingActions];
-  }, [cases, isManager, navigate, onClose, query]);
+    return [...matchingCases, ...recentMeetingsFallback, ...matchingActions];
+  }, [cases, debouncedQuery, isManager, meetings, navigate, onClose]);
 
   const safeActiveIndex =
     items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
+
+  useEffect(() => {
+    const el = itemRefs.current[safeActiveIndex];
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [safeActiveIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -210,6 +313,7 @@ export function CommandPalette({
 
   const handleClose = () => {
     setQuery('');
+    setDebouncedQuery('');
     setActiveIndex(0);
     onClose();
   };
@@ -220,31 +324,38 @@ export function CommandPalette({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Paleta de Comandos da Oitiva"
-          className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
+          aria-label="Central de Comandos da Oitiva"
+          className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh] sm:pt-[12vh]"
         >
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            variants={fadeInVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
             onClick={handleClose}
-            className="fixed inset-0 bg-[#1B090F]/55 backdrop-blur-md"
+            className="fixed inset-0 bg-[#1B090F]/60 backdrop-blur-sm"
           />
 
           <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[#E5DEC9] bg-white shadow-2xl"
+            variants={scaleSoftVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[#E5DDD0] bg-white shadow-[var(--shadow-oitiva-modal)]"
           >
             {/* Input de Busca */}
-            <div className="flex items-center gap-3 border-b border-[#E5DEC9] px-4 py-3.5">
-              <Search
-                className="h-4 w-4 shrink-0 text-[#6B1D33]"
-                aria-hidden="true"
-              />
+            <div className="flex items-center gap-3 border-b border-[#E5DDD0] px-4 py-3.5">
+              {isFetchingData ? (
+                <Loader2
+                  className="h-4 w-4 shrink-0 animate-spin text-[#B5893D]"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Search
+                  className="h-4 w-4 shrink-0 text-[#6B1D33]"
+                  aria-hidden="true"
+                />
+              )}
               <input
                 ref={inputRef}
                 id="oitiva-command-input"
@@ -255,27 +366,28 @@ export function CommandPalette({
                   setQuery(e.target.value);
                   setActiveIndex(0);
                 }}
-                placeholder="Buscar processo (CNJ, título, parte) ou ação rápida..."
+                placeholder="Buscar processo (CNJ, título), audiência ou página..."
                 className="w-full bg-transparent text-sm text-[#1F191C] placeholder:text-[#8D8186] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleClose}
-                aria-label="Fechar busca rápida"
+                aria-label="Fechar central de comandos"
                 className="oitiva-focus cursor-pointer rounded-lg p-1 text-[#8D8186] transition hover:bg-[#F7F4EE] hover:text-[#1F191C]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Lista de Resultados */}
-            <div className="max-h-[55vh] overflow-y-auto p-2">
+            {/* Lista de Resultados Agrupados */}
+            <div className="max-h-[58vh] overflow-y-auto p-2">
               {items.length === 0 ? (
                 <div className="px-4 py-8 text-center text-xs text-[#5A4D52]">
-                  Nenhum processo ou ação encontrada para &ldquo;{query}&rdquo;.
+                  Nenhum processo, audiência ou página encontrada para &ldquo;
+                  {query}&rdquo;.
                 </div>
               ) : (
-                (['Processos', 'Ações Rápidas'] as const).map((section) => {
+                SECTIONS_ORDER.map((section) => {
                   const sectionItems = items
                     .map((item, idx) => ({ item, idx }))
                     .filter(({ item }) => item.section === section);
@@ -293,24 +405,30 @@ export function CommandPalette({
                           return (
                             <li key={item.id}>
                               <button
+                                ref={(el) => {
+                                  itemRefs.current[idx] = el;
+                                }}
                                 type="button"
                                 onMouseEnter={() => setActiveIndex(idx)}
                                 onClick={item.onSelect}
                                 className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                                   isActive
-                                    ? 'bg-[#F7F4EE] text-[#6B1D33] ring-1 ring-inset ring-[#B5893D]/40'
+                                    ? 'bg-[#F7F4EE] text-[#6B1D33] ring-1 ring-inset ring-[#B5893D]/45'
                                     : 'text-[#1F191C] hover:bg-[#FAF8F4]'
                                 }`}
                               >
                                 <div className="flex min-w-0 items-center gap-3">
                                   <span
-                                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                                       isActive
                                         ? 'bg-[#6B1D33] text-[#F5E7C8]'
                                         : 'bg-[#F7F4EE] text-[#6B1D33]'
                                     }`}
                                   >
-                                    <Icon className="h-4 w-4" aria-hidden="true" />
+                                    <Icon
+                                      className="h-4 w-4"
+                                      aria-hidden="true"
+                                    />
                                   </span>
                                   <div className="min-w-0">
                                     <p className="truncate text-sm font-semibold">
@@ -340,7 +458,7 @@ export function CommandPalette({
             </div>
 
             {/* Rodapé de Atalhos */}
-            <div className="flex items-center justify-between border-t border-[#E5DEC9] bg-[#FAF8F4] px-4 py-2 text-[11px] text-[#5A4D52]">
+            <div className="flex items-center justify-between border-t border-[#E5DDD0] bg-[#FAF8F4] px-4 py-2 text-[11px] text-[#5A4D52]">
               <div className="flex items-center gap-3">
                 <span>
                   <kbd className="rounded border border-[#DDD5C7] bg-white px-1.5 py-0.5 font-mono text-[10px]">
