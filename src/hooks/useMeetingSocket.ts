@@ -278,3 +278,110 @@ export function useMeetingSocket({
 
   return { isConnected, connectionError };
 }
+
+export interface CaseAnalysisCompletedEvent {
+  caseId: string;
+  analysisId: string;
+  status: 'COMPLETED' | 'FAILED';
+  modelId: string | null;
+  discardedUnanchoredCount: number;
+  errorMessage?: string | null;
+}
+
+interface UseCaseAnalysisSocketOptions {
+  caseId: string;
+  enabled?: boolean;
+  onAnalysisCompleted: (data: CaseAnalysisCompletedEvent) => void;
+  serverUrl?: string;
+}
+
+export function useCaseAnalysisSocket({
+  caseId,
+  enabled = true,
+  onAnalysisCompleted,
+  serverUrl = DEFAULT_SOCKET_URL,
+}: UseCaseAnalysisSocketOptions) {
+  const onCompletedRef = useRef(onAnalysisCompleted);
+  useEffect(() => {
+    onCompletedRef.current = onAnalysisCompleted;
+  }, [onAnalysisCompleted]);
+
+  useEffect(() => {
+    if (!enabled || !caseId) {
+      return;
+    }
+
+    let activeToken = getAccessToken();
+    if (!activeToken) {
+      return;
+    }
+
+    let active = true;
+    const socket: Socket = io(serverUrl, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
+      auth: (cb) => {
+        cb({ token: getAccessToken() ?? '' });
+      },
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
+    });
+
+    const handleConnect = () => {
+      if (!active) return;
+      activeToken = getAccessToken();
+    };
+
+    const handleDisconnect = (reason?: string) => {
+      if (!active) return;
+      if (reason === 'io server disconnect') {
+        void refreshSessionToken();
+      }
+    };
+
+    const handleCaseAnalysisCompleted = (payload: CaseAnalysisCompletedEvent) => {
+      if (!active) return;
+      if (payload.caseId === caseId) {
+        onCompletedRef.current(payload);
+      }
+    };
+
+    const handleTokenUpdated = () => {
+      if (!active) return;
+      const latestToken = getAccessToken();
+      if (!latestToken || latestToken === activeToken) {
+        return;
+      }
+      activeToken = latestToken;
+      socket.disconnect();
+      socket.connect();
+    };
+
+    const handleSessionExpired = () => {
+      if (!active) return;
+      activeToken = null;
+      socket.disconnect();
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('case.analysis_completed', handleCaseAnalysisCompleted);
+    window.addEventListener(AUTH_TOKEN_UPDATED_EVENT, handleTokenUpdated);
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
+
+    return () => {
+      active = false;
+      window.removeEventListener(AUTH_TOKEN_UPDATED_EVENT, handleTokenUpdated);
+      window.removeEventListener(
+        AUTH_SESSION_EXPIRED_EVENT,
+        handleSessionExpired,
+      );
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('case.analysis_completed', handleCaseAnalysisCompleted);
+      socket.disconnect();
+    };
+  }, [caseId, enabled, serverUrl]);
+}

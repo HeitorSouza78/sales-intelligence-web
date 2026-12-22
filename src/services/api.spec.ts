@@ -1647,4 +1647,85 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
       /assinatura mensal ativa/i,
     );
   });
+
+  it('Fase 6B Motor Probatório V2: runCaseAnalysis aceita 202 Accepted (RUNNING) e fetchLatestCaseAnalysis retorna stats V2 e latestCompleted', async () => {
+    setAccessToken('access-oitiva-f6b');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          id: 'an-async-1',
+          caseId: 'case-1',
+          status: 'RUNNING',
+          modelId: 'us.anthropic.claude-sonnet-4-5-20250929-v1:0',
+          createdAt: '2026-12-18T18:00:00Z',
+        },
+        202,
+      ),
+    );
+
+    const accepted = await runCaseAnalysis('case-1', {
+      thesisKeys: ['TRAB_HORAS_EXTRAS'],
+    });
+    expect(accepted.id).toBe('an-async-1');
+    expect(accepted.status).toBe('RUNNING');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'an-async-1',
+        organizationId: 'org-1',
+        caseId: 'case-1',
+        createdByUserId: 'u-1',
+        status: 'COMPLETED',
+        modelId: 'us.anthropic.claude-sonnet-4-5-20250929-v1:0',
+        selectedTheses: [],
+        customPoints: null,
+        discardedUnanchoredCount: 2,
+        inputTokens: 4500,
+        outputTokens: 900,
+        durationMs: 6200,
+        errorMessage: null,
+        createdAt: '2026-12-18T18:00:00Z',
+        updatedAt: '2026-12-18T18:00:06Z',
+        findingReviews: {},
+        result: {
+          executiveOverview: 'Análise V2 completa.',
+          documentContradictions: [],
+          witnessContradictions: [],
+          thesisMatrix: [],
+          proceduralIncidents: [],
+          stats: {
+            meetingsAnalyzed: 2,
+            documentsAnalyzed: 1,
+            totalAnchoredFindings: 4,
+            potentialConfessionsCount: 1,
+            witnessContradictionsCount: 1,
+            proceduralIncidentsCount: 2,
+            discardedUnanchoredCount: 2,
+            discardReasons: {
+              unanchored: 0,
+              negationMismatch: 1,
+              numericMismatch: 1,
+              missingSegment: 0,
+            },
+            totalTranscriptChars: 65000,
+            transcriptCoveragePct: 100,
+            mapBlocksProcessed: 3,
+            usedMapReduce: true,
+            ragChunksUsed: 8,
+            ragMode: 'PGVECTOR',
+            modelTier: 'ENTERPRISE',
+          },
+        },
+      }),
+    );
+
+    const latest = await fetchLatestCaseAnalysis('case-1');
+    expect(latest?.status).toBe('COMPLETED');
+    expect(latest?.result?.stats.transcriptCoveragePct).toBe(100);
+    expect(latest?.result?.stats.usedMapReduce).toBe(true);
+    expect(latest?.result?.stats.modelTier).toBe('ENTERPRISE');
+    expect(latest?.result?.stats.discardReasons?.negationMismatch).toBe(1);
+    expect(latest?.result?.stats.discardReasons?.numericMismatch).toBe(1);
+  });
 });

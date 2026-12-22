@@ -1,20 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
+  Cpu,
   Download,
   FileText,
   Gavel,
+  Layers,
   Loader2,
   Play,
   Scale,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
+import { useCaseAnalysisSocket } from '../hooks/useMeetingSocket';
 import {
   type CaseAnalysisRecord,
   fetchLatestCaseAnalysis,
@@ -107,12 +111,76 @@ export function CaseAnalysisTab({
 
   const [analysis, setAnalysis] = useState<CaseAnalysisRecord | null>(null);
   const [isLoadingInitial, setIsLoadingInitial] = useState(true);
-  const [isRunning, setIsRunning] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<SubTabKey>('DOCUMENTS');
   const [busyFindingId, setBusyFindingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
+
+  const isProcessing =
+    analysis?.status === 'RUNNING' || analysis?.status === 'PENDING';
+
+  const refreshLatestAnalysis = useCallback(
+    async (notifyOnFinish = false) => {
+      try {
+        const latest = await fetchLatestCaseAnalysis(caseDetail.id);
+        if (!latest) return;
+        setAnalysis(latest);
+        if (notifyOnFinish) {
+          if (latest.status === 'COMPLETED') {
+            showToast('Análise probatória concluída com sucesso!', 'success');
+            onAnalysisCompleted?.();
+          } else if (latest.status === 'FAILED') {
+            setError(
+              latest.errorMessage ||
+                'Falha ao concluir a análise probatória em segundo plano.',
+            );
+          }
+        }
+      } catch {
+        // Silencioso em polling/ws refresh; próxima tentativa recupera
+      }
+    },
+    [caseDetail.id, onAnalysisCompleted, showToast],
+  );
+
+  // Escuta WebSocket 'case.analysis_completed' em tempo real
+  useCaseAnalysisSocket({
+    caseId: caseDetail.id,
+    enabled: !isLoadingInitial,
+    onAnalysisCompleted: () => {
+      void refreshLatestAnalysis(true);
+    },
+  });
+
+  // Fallback de polling a cada 3 segundos apenas enquanto status === RUNNING/PENDING
+  useEffect(() => {
+    if (!isProcessing) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void fetchLatestCaseAnalysis(caseDetail.id)
+        .then((latest) => {
+          if (!latest) return;
+          setAnalysis(latest);
+          if (latest.status === 'COMPLETED') {
+            showToast('Análise probatória concluída com sucesso!', 'success');
+            onAnalysisCompleted?.();
+          } else if (latest.status === 'FAILED') {
+            setError(
+              latest.errorMessage ||
+                'Falha ao concluir a análise probatória em segundo plano.',
+            );
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [isProcessing, caseDetail.id, onAnalysisCompleted, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -170,15 +238,30 @@ export function CaseAnalysisTab({
   };
 
   const handleRunAnalysis = async () => {
-    setIsRunning(true);
+    setIsSubmitting(true);
     setError(null);
+    const previousCompleted = analysis?.result
+      ? analysis
+      : (analysis?.latestCompleted ?? null);
     try {
       const res = await runCaseAnalysis(caseDetail.id, {
         thesisKeys: selectedThesisKeys,
         ...(customPoints.trim() ? { customPoints: customPoints.trim() } : {}),
       });
-      setAnalysis(res);
-      onAnalysisCompleted?.();
+      if (res.status === 'RUNNING' || res.status === 'PENDING') {
+        setAnalysis({
+          ...res,
+          result: null,
+          latestCompleted: previousCompleted,
+        });
+        showToast(
+          'Análise iniciada em segundo plano. Você pode navegar normalmente.',
+          'gold',
+        );
+      } else {
+        setAnalysis(res);
+        onAnalysisCompleted?.();
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -186,24 +269,41 @@ export function CaseAnalysisTab({
           : 'Erro ao executar análise cruzada.',
       );
     } finally {
-      setIsRunning(false);
+      setIsSubmitting(false);
     }
   };
 
+  const displayAnalysis = analysis?.result
+    ? analysis
+    : (analysis?.latestCompleted ?? null);
+
   const handleReviewFinding = async (findingId: string, verified: boolean) => {
-    if (!analysis) return;
+    if (!displayAnalysis) return;
     setBusyFindingId(findingId);
     setError(null);
     try {
       const res = await reviewCaseAnalysisFinding(
         caseDetail.id,
-        analysis.id,
+        displayAnalysis.id,
         findingId,
         { verified },
       );
-      setAnalysis((prev) =>
-        prev ? { ...prev, findingReviews: res.findingReviews } : prev,
-      );
+      setAnalysis((prev) => {
+        if (!prev) return prev;
+        if (prev.id === displayAnalysis.id) {
+          return { ...prev, findingReviews: res.findingReviews };
+        }
+        if (prev.latestCompleted?.id === displayAnalysis.id) {
+          return {
+            ...prev,
+            latestCompleted: {
+              ...prev.latestCompleted,
+              findingReviews: res.findingReviews,
+            },
+          };
+        }
+        return prev;
+      });
       showToast(
         verified
           ? 'Citação marcada como Conferida no áudio.'
@@ -239,11 +339,34 @@ export function CaseAnalysisTab({
     }
   };
 
+  const renderLiteralContext = (quote: VerifiedVideoQuote) => {
+    const actual = quote.actualSegmentText?.trim();
+    const quoted = quote.verbatimQuote?.trim();
+    if (!actual) return null;
+    if (actual.toLowerCase() === quoted.toLowerCase()) {
+      return null;
+    }
+    return (
+      <details className="mt-2 rounded-lg border border-[#E7DFD3] bg-[#FBF7F0]/70 px-3 py-2 text-[11px] text-slate-700">
+        <summary className="cursor-pointer select-none font-semibold text-[#6B1D33] hover:underline">
+          Ver contexto literal do segmento ({quote.segmentIds.join(', ')})
+        </summary>
+        <p className="mt-1.5 leading-relaxed text-slate-800">{actual}</p>
+        {quote.originalAiSegmentText && (
+          <p className="mt-1 text-[10.5px] text-amber-800">
+            Trecho revisado manualmente na transcrição (texto original da IA
+            preservado para auditoria).
+          </p>
+        )}
+      </details>
+    );
+  };
+
   const renderFindingReviewControls = (
     findingId: string,
     quoteToCopy: Parameters<typeof formatForensicCitation>[0],
   ) => {
-    const rev = analysis?.findingReviews?.[findingId];
+    const rev = displayAnalysis?.findingReviews?.[findingId];
     const isVerified = Boolean(rev?.verified);
     const isBusy = busyFindingId === findingId;
     const revDate = rev?.reviewedAt
@@ -325,27 +448,74 @@ export function CaseAnalysisTab({
     );
   }
 
-  const result = analysis?.result ?? null;
+  const result = displayAnalysis?.result ?? null;
   const verifiedFindingsCount = Object.values(
-    analysis?.findingReviews ?? {},
+    displayAnalysis?.findingReviews ?? {},
   ).filter((r) => r.verified).length;
+  const discardReasons = result?.stats.discardReasons;
+  const discardReasonsTooltip = discardReasons
+    ? `Descartes do Verificador Forense V2 — Inversão de negação: ${discardReasons.negationMismatch} · Alteração numérica/horário: ${discardReasons.numericMismatch} · Não ancoradas: ${discardReasons.unanchored} · Segmento ausente: ${discardReasons.missingSegment}`
+    : 'Citações sem lastro literal descartadas automaticamente pelo Verificador Forense V2.';
 
   return (
     <section className="space-y-5" aria-label="Análise Probatória do Processo">
+      {/* Banner Assíncrono Não-Bloqueante (202 Accepted) */}
+      {isProcessing && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-2xl border border-[#B5893D]/40 bg-[#FBF7F0] px-5 py-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-[#6B1D33]" />
+            <div>
+              <p className="text-sm font-bold text-[#6B1D33]">
+                Análise probatória em processamento em segundo plano...
+              </p>
+              <p className="mt-0.5 text-xs text-slate-700">
+                O motor Map-Reduce + Verificador Forense V2 está auditando 100%
+                das falas e peças PDF. Você pode navegar normalmente — a tela
+                será atualizada automaticamente ao concluir.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#6B1D33]/10 px-3 py-1 font-mono text-[11px] font-semibold text-[#6B1D33]">
+            Em execução
+          </span>
+        </div>
+      )}
+
+      {analysis?.status === 'FAILED' && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+          <div>
+            <p className="font-bold">
+              A última tentativa de análise probatória falhou.
+            </p>
+            <p className="mt-0.5">
+              {analysis.errorMessage ||
+                'Erro inesperado ao processar o cruzamento. Tente novamente em instantes.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Painel de Configuração e Disparo */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+      <div className="rounded-2xl border border-[#E7DFD3] bg-white p-6 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-indigo-600" aria-hidden="true" />
+              <Sparkles className="h-5 w-5 text-[#6B1D33]" aria-hidden="true" />
               <h2 className="text-base font-bold text-slate-950">
                 Motor de Cruzamento Multi-Vídeo × Peças Processuais
               </h2>
             </div>
             <p className="mt-1 text-xs text-slate-600">
-              Cruza todas as audiências concluídas com as peças PDF do processo,
-              descartando automaticamente qualquer citação sem lastro literal na
-              transcrição.
+              Cruza 100% das audiências concluídas com as peças PDF do processo,
+              validando negações, horários e trechos literais no Verificador
+              Forense V2.
             </p>
           </div>
 
@@ -353,7 +523,7 @@ export function CaseAnalysisTab({
             <button
               type="button"
               onClick={() => setIsExportOpen(true)}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-[#FBF7F0]"
             >
               <Download className="h-3.5 w-3.5" />
               Exportar Word (.docx)
@@ -362,20 +532,23 @@ export function CaseAnalysisTab({
             <button
               type="button"
               disabled={
-                isRunning ||
+                isSubmitting ||
+                isProcessing ||
                 (selectedThesisKeys.length === 0 && !customPoints.trim())
               }
               onClick={() => void handleRunAnalysis()}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#541426] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isRunning ? (
+              {isSubmitting || isProcessing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Scale className="h-3.5 w-3.5" />
               )}
-              {isRunning
-                ? 'Analisando prova oral...'
-                : 'Executar Análise Cruzada'}
+              {isSubmitting
+                ? 'Enfileirando análise...'
+                : isProcessing
+                  ? 'Analisando em segundo plano...'
+                  : 'Executar Análise Cruzada'}
             </button>
           </div>
         </div>
@@ -403,7 +576,7 @@ export function CaseAnalysisTab({
             <button
               type="button"
               onClick={() => setShowAllAreas((v) => !v)}
-              className="cursor-pointer text-[11px] font-semibold text-indigo-700 hover:underline"
+              className="cursor-pointer text-[11px] font-semibold text-[#6B1D33] hover:underline"
             >
               {showAllAreas
                 ? 'Filtrar pela área do processo'
@@ -420,8 +593,8 @@ export function CaseAnalysisTab({
                   onClick={() => toggleThesis(thesis.key)}
                   className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                     selected
-                      ? 'bg-slate-950 text-white shadow-xs'
-                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-[#6B1D33] text-white shadow-xs'
+                      : 'border border-[#E7DFD3] bg-[#FBF7F0]/60 text-slate-700 hover:bg-[#FBF7F0]'
                   }`}
                 >
                   {thesis.title}
@@ -458,28 +631,74 @@ export function CaseAnalysisTab({
           </div>
         )}
 
-        {analysis && result && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-2.5 font-mono text-[11px] text-slate-700">
-            <span>
-              Última execução:{' '}
-              {new Date(analysis.createdAt).toLocaleString('pt-BR')} ·{' '}
-              <strong>{result.stats.totalAnchoredFindings}</strong> achado(s)
-              ancorado(s) · <strong>{verifiedFindingsCount}</strong>{' '}
-              conferido(s) por humanos ·{' '}
-              <strong>{analysis.discardedUnanchoredCount}</strong> descartado(s)
-              por guardrail
-            </span>
-            {result.stats.potentialConfessionsCount > 0 && (
-              <span className="rounded-full bg-rose-100 px-2.5 py-0.5 font-semibold text-rose-800">
-                {result.stats.potentialConfessionsCount} Possível(is) Confissão
+        {displayAnalysis && result && (
+          <div className="mt-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7DFD3] bg-[#FBF7F0]/70 px-4 py-2.5 font-mono text-[11px] text-slate-700">
+              <span>
+                Última execução:{' '}
+                {new Date(displayAnalysis.createdAt).toLocaleString('pt-BR')} ·{' '}
+                <strong>{result.stats.totalAnchoredFindings}</strong> achado(s)
+                ancorado(s) · <strong>{verifiedFindingsCount}</strong>{' '}
+                conferido(s) por humanos
               </span>
-            )}
+              {result.stats.potentialConfessionsCount > 0 && (
+                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 font-semibold text-rose-800">
+                  {result.stats.potentialConfessionsCount} Possível(is) Confissão
+                </span>
+              )}
+            </div>
+
+            {/* Chips de Transparência Forense V2 */}
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E7DFD3] bg-white px-2.5 py-1 font-medium text-slate-700">
+                <Layers className="h-3 w-3 text-[#6B1D33]" aria-hidden="true" />
+                Cobertura: {result.stats.transcriptCoveragePct ?? 100}% das falas
+                {result.stats.usedMapReduce && result.stats.mapBlocksProcessed
+                  ? ` (Map-Reduce · ${result.stats.mapBlocksProcessed} blocos)`
+                  : ''}
+              </span>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ring-1 ring-inset ${
+                  result.stats.modelTier === 'ENTERPRISE'
+                    ? 'bg-[#6B1D33]/10 text-[#6B1D33] ring-[#6B1D33]/25'
+                    : 'bg-slate-50 text-slate-700 ring-slate-300/60'
+                }`}
+              >
+                <Cpu className="h-3 w-3" aria-hidden="true" />
+                Motor:{' '}
+                {result.stats.modelTier === 'ENTERPRISE'
+                  ? 'Modelo Avançado (Banca)'
+                  : 'Padrão'}
+              </span>
+
+              {typeof result.stats.ragChunksUsed === 'number' &&
+                result.stats.ragChunksUsed > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E7DFD3] bg-white px-2.5 py-1 font-medium text-slate-700">
+                    <FileText className="h-3 w-3 text-[#B5893D]" aria-hidden="true" />
+                    PDFs: {result.stats.ragChunksUsed} trecho(s) (
+                    {result.stats.ragMode === 'PGVECTOR'
+                      ? 'RAG Semântico'
+                      : 'Busca Lexical'}
+                    )
+                  </span>
+                )}
+
+              <span
+                title={discardReasonsTooltip}
+                className="inline-flex cursor-help items-center gap-1.5 rounded-full border border-[#B5893D]/40 bg-[#FBF7F0] px-2.5 py-1 font-medium text-[#6B1D33]"
+              >
+                <ShieldCheck className="h-3 w-3 text-[#B5893D]" aria-hidden="true" />
+                Verificador V2: {displayAnalysis.discardedUnanchoredCount}{' '}
+                descartado(s)
+              </span>
+            </div>
           </div>
         )}
       </div>
 
       {/* Resultados em 3 Sub-Abas */}
-      {analysis && result ? (
+      {displayAnalysis && result ? (
         <div className="space-y-4">
           {result.executiveOverview && (
             <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
@@ -523,8 +742,8 @@ export function CaseAnalysisTab({
                   onClick={() => setActiveSubTab(tab.key)}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
                     active
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'bg-[#6B1D33] text-white shadow-xs'
+                      : 'border border-[#E7DFD3] bg-white text-slate-700 hover:bg-[#FBF7F0]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -620,6 +839,7 @@ export function CaseAnalysisTab({
                         <blockquote className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-800">
                           &ldquo;{item.videoQuote.verbatimQuote}&rdquo;
                         </blockquote>
+                        {renderLiteralContext(item.videoQuote)}
                       </div>
 
                       {/* Coluna Direita: Peça PDF */}
@@ -727,6 +947,7 @@ export function CaseAnalysisTab({
                           <blockquote className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-800">
                             &ldquo;{side.q.verbatimQuote}&rdquo;
                           </blockquote>
+                          {renderLiteralContext(side.q)}
                         </div>
                       ))}
                     </div>
@@ -809,6 +1030,7 @@ export function CaseAnalysisTab({
                                   <p className="mt-1 text-xs italic text-slate-700">
                                     &ldquo;{ev.verbatimQuote}&rdquo;
                                   </p>
+                                  {renderLiteralContext(ev)}
                                 </div>
                               ))}
                               {renderFindingReviewControls(
@@ -905,7 +1127,7 @@ export function CaseAnalysisTab({
           caseId={caseDetail.id}
           caseTitle={caseDetail.title}
           isSecretJustice={caseDetail.isSecretJustice}
-          latestAnalysis={analysis}
+          latestAnalysis={displayAnalysis}
           onClose={() => setIsExportOpen(false)}
           onExported={() => onAnalysisCompleted?.()}
         />

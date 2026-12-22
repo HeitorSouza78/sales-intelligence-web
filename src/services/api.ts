@@ -2919,6 +2919,7 @@ export interface CaseDocumentItem {
   errorMessage: string | null;
   createdAt: string;
   updatedAt: string;
+  latestCompleted?: CaseAnalysisRecord | null;
 }
 
 export interface CaseHearingItem {
@@ -3445,6 +3446,8 @@ export interface VerifiedVideoQuote {
   startSeconds: number;
   endSeconds: number;
   verbatimQuote: string;
+  actualSegmentText?: string;
+  originalAiSegmentText?: string;
   speakerKey: string;
   speakerName?: string;
   speakerRole?: SpeakerLegalRole;
@@ -3532,6 +3535,19 @@ export interface VerifiedCaseAnalysisResult {
     witnessContradictionsCount: number;
     proceduralIncidentsCount: number;
     discardedUnanchoredCount: number;
+    discardReasons?: {
+      unanchored: number;
+      negationMismatch: number;
+      numericMismatch: number;
+      missingSegment: number;
+    };
+    totalTranscriptChars?: number;
+    transcriptCoveragePct?: number;
+    mapBlocksProcessed?: number;
+    usedMapReduce?: boolean;
+    ragChunksUsed?: number;
+    ragMode?: 'PGVECTOR' | 'LEXICAL_FALLBACK';
+    modelTier?: 'STANDARD' | 'ENTERPRISE';
   };
 }
 
@@ -3568,6 +3584,7 @@ export interface CaseAnalysisRecord {
   errorMessage: string | null;
   createdAt: string;
   updatedAt: string;
+  latestCompleted?: CaseAnalysisRecord | null;
 }
 
 function formatSecMmSs(sec: number): string {
@@ -3634,7 +3651,7 @@ export async function runCaseAnalysis(
     },
   );
   await throwIfPlanLimitError(res);
-  if (!res.ok) {
+  if (!res.ok && res.status !== 202) {
     throw new Error(
       await readFriendlyErrorMessage(
         res,
