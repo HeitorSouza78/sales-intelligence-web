@@ -35,6 +35,7 @@ import {
   getSpeakerRoleLabel,
 } from '../utils/speakerRoles';
 import { ExportDocxModal } from './ExportDocxModal';
+import { AnalysisPanelSkeleton } from './ui/Skeleton';
 import { useToast } from './ui/ToastProvider';
 
 interface CaseAnalysisTabProps {
@@ -87,7 +88,7 @@ const THESIS_STATUS_META: Record<
   },
   PROVADO: {
     label: 'Provado (conferir)',
-    badgeClass: 'bg-indigo-50 text-indigo-800 ring-indigo-600/20',
+    badgeClass: 'bg-[#FBF5E6] text-[#6B1D33] ring-[#DFC99B]',
   },
   CONTRADITO: {
     label: 'Contradito',
@@ -440,12 +441,7 @@ export function CaseAnalysisTab({
   };
 
   if (isLoadingInitial) {
-    return (
-      <div className="flex items-center gap-2 py-10 text-xs text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Carregando motor probatório...
-      </div>
-    );
+    return <AnalysisPanelSkeleton />;
   }
 
   const result = displayAnalysis?.result ?? null;
@@ -618,7 +614,7 @@ export function CaseAnalysisTab({
             value={customPoints}
             onChange={(e) => setCustomPoints(e.target.value)}
             placeholder="Ex.: Cole os pontos controvertidos da Decisão de Saneamento (Cível) ou fatos específicos que deseja auditar nos depoimentos..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+            className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-[#FAF8F4] p-3 text-xs text-[#1F191C] placeholder:text-[#968A8E] focus:border-[#B5893D] focus:bg-white focus:outline-none"
           />
         </div>
 
@@ -778,7 +774,7 @@ export function CaseAnalysisTab({
                             item.isPotentialConfession
                               ? 'bg-rose-50 text-rose-800 ring-rose-600/30'
                               : item.contradictionType === 'ADMISSAO_FAVORAVEL'
-                                ? 'bg-indigo-50 text-indigo-800 ring-indigo-600/20'
+                                ? 'bg-[#FBF5E6] text-[#6B1D33] ring-[#DFC99B]'
                                 : 'bg-amber-50 text-amber-800 ring-amber-600/25'
                           }`}
                         >
@@ -821,7 +817,7 @@ export function CaseAnalysisTab({
                               item.videoQuote.startSeconds,
                               item.videoQuote.segmentIds[0],
                             )}
-                            className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-1 font-mono text-[11px] font-semibold text-white transition hover:bg-indigo-700"
+                            className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#6B1D33] px-2.5 py-1 font-mono text-[11px] font-semibold text-white transition hover:bg-[#531426]"
                           >
                             <Play className="h-2.5 w-2.5 fill-current" />
                             {formatMmSs(item.videoQuote.startSeconds)} (Abrir
@@ -851,8 +847,8 @@ export function CaseAnalysisTab({
                           <span
                             className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
                               item.documentAnchored
-                                ? 'bg-indigo-50 text-indigo-700 ring-indigo-600/20'
-                                : 'bg-slate-100 text-slate-600 ring-slate-500/20'
+                                ? 'bg-[#FBF5E6] text-[#6B1D33] ring-[#DFC99B]'
+                                : 'bg-[#EFEAE0] text-[#5A4D52] ring-[#D4C8B6]'
                             }`}
                           >
                             {item.documentAnchored
@@ -928,7 +924,7 @@ export function CaseAnalysisTab({
                                 side.q.startSeconds,
                                 side.q.segmentIds[0],
                               )}
-                              className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white hover:bg-indigo-700"
+                              className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#6B1D33] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white transition hover:bg-[#531426]"
                             >
                               <Play className="h-2.5 w-2.5 fill-current" />
                               {formatMmSs(side.q.startSeconds)}
@@ -1021,7 +1017,7 @@ export function CaseAnalysisTab({
                                         ev.startSeconds,
                                         ev.segmentIds[0],
                                       )}
-                                      className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-600/20 hover:bg-indigo-100"
+                                      className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#FBF5E6] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#6B1D33] ring-1 ring-[#DFC99B] transition hover:bg-[#F5EBD4]"
                                     >
                                       <Play className="h-2.5 w-2.5 fill-current" />
                                       {formatMmSs(ev.startSeconds)}
@@ -1050,7 +1046,7 @@ export function CaseAnalysisTab({
               <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Gavel className="h-4 w-4 text-indigo-600" />
+                    <Gavel className="h-4 w-4 text-[#6B1D33]" />
                     <h3 className="text-sm font-bold text-slate-950">
                       Incidentes Processuais Detectados (Preliminares &amp;
                       Nulidades)
@@ -1075,7 +1071,7 @@ export function CaseAnalysisTab({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-white">
+                            <span className="rounded-md bg-[#2B0F18] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#EAD09B]">
                               {inc.label}
                             </span>
                             <span className="text-xs font-semibold text-slate-800">
@@ -1089,7 +1085,7 @@ export function CaseAnalysisTab({
                               inc.startSeconds,
                               inc.segmentId,
                             )}
-                            className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white hover:bg-indigo-700"
+                            className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#6B1D33] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white transition hover:bg-[#531426]"
                           >
                             <Play className="h-2.5 w-2.5 fill-current" />
                             {formatMmSs(inc.startSeconds)}

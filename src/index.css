@@ -1,9 +1,49 @@
 @import "tailwindcss";
 
 @theme {
+  /* Tipografia Oficial Oitiva */
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Cores Principais */
+  --color-oitiva-wine-deep: #2B0F18;
+  --color-oitiva-wine: #6B1D33;
+  --color-oitiva-wine-hover: #531426;
+  --color-oitiva-gold: #B5893D;
+  --color-oitiva-gold-bright: #C99D4E;
+  --color-oitiva-gold-text: #7C5818;
+  --color-oitiva-gold-soft: #FBF5E6;
+
+  /* Superfícies & Bordas */
+  --color-oitiva-paper: #F7F4EE;
+  --color-oitiva-surface: #FFFFFF;
+  --color-oitiva-surface-warm: #FFFDFA;
+  --color-oitiva-sand: #EFEAE0;
+  --color-oitiva-border: #E5DDD0;
+  --color-oitiva-border-strong: #D4C8B6;
+  --color-oitiva-ink: #1F191C;
+  --color-oitiva-muted: #5A4D52;
+  --color-oitiva-subtle: #786A6F;
+
+  /* Estados Semânticos */
+  --color-oitiva-success: #0F6B4A;
+  --color-oitiva-success-soft: #ECFDF5;
+  --color-oitiva-warning: #92400E;
+  --color-oitiva-warning-soft: #FFFBEB;
+  --color-oitiva-danger: #9F1239;
+  --color-oitiva-danger-soft: #FFF1F2;
+
+  /* Sombras Sutis */
+  --shadow-oitiva-card: 0 1px 2px rgba(43, 15, 24, 0.04), 0 6px 18px -12px rgba(43, 15, 24, 0.12);
+  --shadow-oitiva-hover: 0 10px 26px -14px rgba(43, 15, 24, 0.2);
+  --shadow-oitiva-modal: 0 24px 48px -16px rgba(27, 9, 15, 0.36);
+
+  /* Raios */
+  --radius-oitiva-sm: 0.5rem;
+  --radius-oitiva-md: 0.75rem;
+  --radius-oitiva-lg: 1rem;
+  --radius-oitiva-xl: 1.25rem;
 }
 
 :root {
@@ -15,13 +55,29 @@
   --oitiva-gold-text: #7C5818;
   --oitiva-gold-soft: #FBF5E6;
   --oitiva-paper: #F7F4EE;
+  --oitiva-surface: #FFFFFF;
+  --oitiva-surface-warm: #FFFDFA;
   --oitiva-sand: #EFEAE0;
   --oitiva-border: #E5DDD0;
+  --oitiva-border-strong: #D4C8B6;
   --oitiva-ink: #1F191C;
+  --oitiva-muted: #5A4D52;
+  --oitiva-subtle: #786A6F;
   --oitiva-verified: #0F6B4A;
   --oitiva-verified-soft: #ECFDF5;
+  --oitiva-warning: #92400E;
+  --oitiva-warning-soft: #FFFBEB;
   --oitiva-alert: #9F1239;
   --oitiva-alert-soft: #FFF1F2;
+
+  /* Transições & Camadas */
+  --oitiva-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --oitiva-duration-fast: 150ms;
+  --oitiva-duration-base: 220ms;
+  --oitiva-z-sticky: 20;
+  --oitiva-z-sidebar: 30;
+  --oitiva-z-modal: 50;
+  --oitiva-z-toast: 60;
 }
 
 @layer base {
@@ -46,6 +102,42 @@
 
 .font-editorial {
   font-family: var(--font-serif);
+}
+
+/* Escala Tipográfica Editorial */
+.oitiva-heading-page {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--oitiva-ink);
+  line-height: 1.15;
+}
+
+.oitiva-heading-section {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--oitiva-ink);
+  line-height: 1.25;
+}
+
+.oitiva-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--oitiva-ink);
+  letter-spacing: 0.005em;
+}
+
+.oitiva-meta {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--oitiva-muted);
+}
+
+.oitiva-glass {
+  background-color: rgba(255, 253, 250, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* Utilitários de UX & Micro-interações Oitiva */

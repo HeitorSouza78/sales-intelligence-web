@@ -28,6 +28,7 @@ import {
   fetchBillingStatus,
   updateOrganizationPrivacy,
 } from '../services/api';
+import { CardsGridSkeleton } from '../components/ui/Skeleton';
 import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { useToast } from '../components/ui/ToastProvider';
 
@@ -230,10 +231,10 @@ export function BillingPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[45vh] items-center justify-center gap-2 text-sm text-[#5A4D52]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#6B1D33]" />
-        Carregando plano, franquia e créditos pré-pagos...
-      </div>
+      <CardsGridSkeleton
+        cards={3}
+        label="Carregando plano, franquia e créditos pré-pagos"
+      />
     );
   }
 

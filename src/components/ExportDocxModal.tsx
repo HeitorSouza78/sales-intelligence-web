@@ -156,12 +156,12 @@ export function ExportDocxModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/65 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-docx-modal-title"
-        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+        className="w-full max-w-lg rounded-2xl border border-[#E5DDD0] bg-white p-6 shadow-[var(--shadow-oitiva-modal)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">

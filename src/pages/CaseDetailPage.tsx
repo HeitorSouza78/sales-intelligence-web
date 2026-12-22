@@ -50,6 +50,7 @@ import {
 } from '../services/api';
 import { CaseAnalysisTab } from '../components/CaseAnalysisTab';
 import { ExportDocxModal } from '../components/ExportDocxModal';
+import { DetailPageSkeleton } from '../components/ui/Skeleton';
 
 type DossierTab = 'HEARINGS' | 'DOCUMENTS' | 'ANALYSIS' | 'SECURITY';
 
@@ -480,12 +481,7 @@ export function CaseDetailPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 py-12 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Carregando dossiê do processo...
-      </div>
-    );
+    return <DetailPageSkeleton label="Carregando dossiê do processo" />;
   }
 
   if (!caseDetail) {
@@ -1168,7 +1164,7 @@ export function CaseDetailPage() {
               </button>
             </div>
 
-            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center hover:border-indigo-400">
+            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4C8B6] bg-[#FAF8F4] p-5 text-center transition hover:border-[#B5893D]">
               <UploadCloud className="h-7 w-7 text-[#6B1D33]" />
               <span className="mt-2 text-xs font-semibold text-slate-800">
                 Selecione um ou múltiplos arquivos (.mp4, .webm, .mp3, .m4a,

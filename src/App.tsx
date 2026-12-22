@@ -13,11 +13,21 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './hooks/useAuth';
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { MeetingsListPage } from './pages/MeetingsListPage';
-import { RegisterPage } from './pages/RegisterPage';
 
+const LandingPage = lazy(() =>
+  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })),
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const MeetingsListPage = lazy(() =>
+  import('./pages/MeetingsListPage').then((m) => ({
+    default: m.MeetingsListPage,
+  })),
+);
 const CasesPage = lazy(() =>
   import('./pages/CasesPage').then((m) => ({ default: m.CasesPage })),
 );
@@ -48,8 +58,15 @@ const SecurityPrivacyPage = lazy(() =>
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-[40vh] items-center justify-center text-xs font-medium text-[#5A4D52]">
-      Carregando módulo...
+    <div
+      role="status"
+      aria-label="Carregando módulo"
+      className="flex min-h-[45vh] flex-col items-center justify-center gap-3 px-6"
+    >
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#E5DDD0] border-t-[#6B1D33]" />
+      <p className="text-xs font-medium text-[#5A4D52]">
+        Carregando módulo da Oitiva...
+      </p>
     </div>
   );
 }

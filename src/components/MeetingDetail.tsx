@@ -755,7 +755,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
           <>
             <Link
               to={`/cases/${legalCase.id}`}
-              className="inline-flex items-center gap-1.5 font-medium text-indigo-700 transition hover:text-indigo-900"
+              className="oitiva-focus inline-flex items-center gap-1.5 rounded font-medium text-[#6B1D33] transition hover:text-[#531426]"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Voltar ao Processo{' '}
@@ -775,7 +775,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         ) : (
           <Link
             to="/meetings"
-            className="font-medium text-slate-600 transition hover:text-indigo-600"
+            className="oitiva-focus rounded font-medium text-[#5A4D52] transition hover:text-[#6B1D33]"
           >
             Audiências
           </Link>
@@ -808,7 +808,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                   </span>
                 )}
                 {playbook && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 font-mono text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FBF5E6] px-3 py-1 font-mono text-xs font-semibold text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]">
                     <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     {playbook.methodology} · {playbook.name}
                   </span>
@@ -840,7 +840,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                   </div>
                   <Link
                     to={`/cases/${legalCase.id}`}
-                    className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                    className="oitiva-focus inline-flex items-center gap-1 rounded-xl border border-[#DFC99B] bg-[#FBF5E6] px-2.5 py-1 text-xs font-semibold text-[#6B1D33] transition hover:bg-[#F5EBD4]"
                   >
                     Abrir Dossiê do Processo
                   </Link>
@@ -873,7 +873,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             <button
               type="button"
               onClick={handleOpenEmailModal}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-950 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+              className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#531426]"
             >
               <Mail className="h-3.5 w-3.5" aria-hidden="true" />
               Gerar e-mail de follow-up
@@ -1049,7 +1049,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                             onClick={() => handlePlaybackRateChange(rate)}
                             className={`cursor-pointer rounded-lg px-2 py-1 font-mono text-[11px] font-semibold transition ${
                               playbackRate === rate
-                                ? 'bg-slate-950 text-white'
+                                ? 'bg-[#6B1D33] text-white'
                                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                             }`}
                           >
@@ -1093,7 +1093,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                             Clique em qualquer pílula ▶ MM:SS para saltar direto
                             ao trecho
                           </span>
-                          <span className="font-mono text-[11px] font-semibold text-indigo-700">
+                          <span className="font-mono text-[11px] font-semibold text-[#6B1D33]">
                             {Math.floor(currentTime / 60)
                               .toString()
                               .padStart(2, '0')}
@@ -2250,7 +2250,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
 
       {/* Modal de Exclusão Permanente (LGPD) */}
       {isDeleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/65 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"
@@ -2292,7 +2292,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
 
       {/* Modal de E-mail de Follow-up em 1 Clique */}
       {isEmailModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/65 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"

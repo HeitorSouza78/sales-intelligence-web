@@ -14,6 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { TableSkeleton } from '../components/ui/Skeleton';
 import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { useToast } from '../components/ui/ToastProvider';
 import { useAuth } from '../hooks/useAuth';
@@ -391,10 +392,7 @@ export function TeamPage() {
       )}
 
       {isLoading ? (
-        <div role="status" className="space-y-4">
-          <div className="h-48 animate-pulse rounded-2xl border border-[#E5DEC9] bg-white" />
-          <div className="h-32 animate-pulse rounded-2xl border border-[#E5DEC9] bg-white" />
-        </div>
+        <TableSkeleton rows={4} label="Carregando equipe do escritório" />
       ) : (
         <>
           {/* Membros Ativos */}
