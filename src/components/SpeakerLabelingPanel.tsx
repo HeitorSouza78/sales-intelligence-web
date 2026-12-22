@@ -21,6 +21,7 @@ import {
   getEvidentiaryWeightForRole,
   SPEAKER_ROLE_OPTIONS,
 } from '../utils/speakerRoles';
+import { StatusBadge } from './ui';
 
 interface SpeakerDraft {
   role: SpeakerLegalRole | '';
@@ -328,19 +329,19 @@ export function SpeakerLabelingPanel({
                 </div>
               </div>
 
-              <p className="mt-2.5 line-clamp-2 rounded-lg border border-slate-200/70 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-700">
+              <p className="mt-2.5 line-clamp-2 rounded-lg border border-[#E5DEC9] bg-white px-3 py-2 text-xs italic leading-relaxed text-[#3F3539]">
                 <Volume2
-                  className="mr-1.5 inline h-3.5 w-3.5 text-slate-400"
+                  className="mr-1.5 inline h-3.5 w-3.5 text-[#8B7E83]"
                   aria-hidden="true"
                 />
                 &ldquo;{snippetText}&rdquo;
               </p>
 
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 lg:grid-cols-2">
                 <div>
                   <label
                     htmlFor={`role-${sample.speakerKey}`}
-                    className="mb-1 block text-[11px] font-semibold text-slate-600"
+                    className="mb-1 block text-[11px] font-semibold text-[#5A4D52]"
                   >
                     Papel Jurídico
                   </label>
@@ -352,7 +353,7 @@ export function SpeakerLabelingPanel({
                         role: e.target.value as SpeakerLegalRole | '',
                       })
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                    className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-white px-2.5 py-2 text-xs font-medium text-[#1F191C]"
                   >
                     <option value="">Selecionar papel...</option>
                     {SPEAKER_ROLE_OPTIONS.map((opt) => (
@@ -368,7 +369,7 @@ export function SpeakerLabelingPanel({
                 <div>
                   <label
                     htmlFor={`name-${sample.speakerKey}`}
-                    className="mb-1 block text-[11px] font-semibold text-slate-600"
+                    className="mb-1 block text-[11px] font-semibold text-[#5A4D52]"
                   >
                     Nome do depoente (opcional)
                   </label>
@@ -382,24 +383,37 @@ export function SpeakerLabelingPanel({
                         name: e.target.value,
                       })
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                    className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-white px-2.5 py-2 text-xs text-[#1F191C] placeholder:text-[#8B7E83]"
                   />
                 </div>
               </div>
 
-              {weightMeta && (
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${weightMeta.badgeClass}`}
-                  >
-                    {weightMeta.label}
-                  </span>
-                  <span className="font-mono text-[10.5px] text-slate-400">
-                    Trecho {formatDurationMmSs(snippetStart)}–
-                    {formatDurationMmSs(snippetEnd)}
-                  </span>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {sample.label?.role ? (
+                    <StatusBadge
+                      status="human_verified"
+                      label="Rotulado por humano"
+                    />
+                  ) : (
+                    <StatusBadge
+                      status="awaiting_review"
+                      label="Diarização automática — identificar"
+                    />
+                  )}
+                  {weightMeta && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${weightMeta.badgeClass}`}
+                    >
+                      {weightMeta.label}
+                    </span>
+                  )}
                 </div>
-              )}
+                <span className="font-mono text-[10.5px] text-[#786B70]">
+                  Trecho {formatDurationMmSs(snippetStart)}–
+                  {formatDurationMmSs(snippetEnd)}
+                </span>
+              </div>
             </div>
           );
         })}

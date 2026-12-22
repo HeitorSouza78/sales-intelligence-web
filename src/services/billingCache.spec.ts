@@ -61,4 +61,43 @@ describe('billingCache (Etapa 3 — Otimização de billingStatus)', () => {
 
     expect(received).toEqual([sampleStatus, null]);
   });
+
+  it('força atualização de créditos quando force: true é usado após checkout confirmado', async () => {
+    const updatedStatus = {
+      ...sampleStatus,
+      creditMinutesBalance: 420,
+    } as unknown as api.BillingStatusResponse;
+
+    const spy = vi
+      .spyOn(api, 'fetchBillingStatus')
+      .mockResolvedValueOnce(sampleStatus)
+      .mockResolvedValueOnce(updatedStatus);
+
+    const first = await getCachedBillingStatus();
+    const forced = await getCachedBillingStatus({ force: true });
+
+    expect(first.creditMinutesBalance).toBe(120);
+    expect(forced.creditMinutesBalance).toBe(420);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it('deduplica chamadas simultâneas em voo (evita refetches redundantes entre AppShell e BillingPage)', async () => {
+    const spy = vi
+      .spyOn(api, 'fetchBillingStatus')
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(sampleStatus), 20);
+          }),
+      );
+
+    const [a, b] = await Promise.all([
+      getCachedBillingStatus(),
+      getCachedBillingStatus(),
+    ]);
+
+    expect(a).toEqual(sampleStatus);
+    expect(b).toEqual(sampleStatus);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
 });

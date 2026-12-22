@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -14,9 +14,20 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { TableSkeleton } from '../components/ui/Skeleton';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
-import { useToast } from '../components/ui/ToastProvider';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  FieldLabel,
+  Input,
+  Modal,
+  Select,
+  SpotlightCard,
+  StatusBadge,
+  TableSkeleton,
+  useToast,
+} from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import {
   type CreatedInviteResponse,
@@ -279,17 +290,31 @@ export function TeamPage() {
     }
   };
 
+  const teamMetrics = useMemo(() => {
+    const managersCount = members.filter((m) => m.role === 'MANAGER').length;
+    const lawyersCount = members.length - managersCount;
+    return {
+      totalMembers: members.length,
+      managersCount,
+      lawyersCount,
+      pendingCount: pendingInvites.length,
+    };
+  }, [members, pendingInvites.length]);
+
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-6">
       {/* Cabeçalho + Edição inline do nome do escritório */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#B5893D]">
+            Administração do Escritório
+          </p>
           {isEditingOrg ? (
             <form
               onSubmit={handleSaveOrgName}
-              className="flex flex-wrap items-center gap-2"
+              className="mt-1 flex flex-wrap items-center gap-2"
             >
-              <input
+              <Input
                 id="org-name-draft"
                 name="organizationName"
                 type="text"
@@ -298,29 +323,31 @@ export function TeamPage() {
                 disabled={isSavingOrg}
                 onChange={(e) => setOrgNameDraft(e.target.value)}
                 aria-label="Nome do escritório"
-                className="oitiva-focus h-10 rounded-xl border border-[#DDD5C7] bg-white px-3.5 text-sm font-semibold text-[#1F191C]"
+                className="w-64"
               />
-              <button
+              <Button
                 type="submit"
-                disabled={isSavingOrg}
-                className="oitiva-focus oitiva-press cursor-pointer rounded-xl bg-[#6B1D33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#521426] disabled:opacity-60"
+                variant="primary"
+                size="sm"
+                loading={isSavingOrg}
               >
-                {isSavingOrg ? 'Salvando...' : 'Salvar'}
-              </button>
-              <button
+                Salvar
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={isSavingOrg}
                 onClick={() => {
                   setIsEditingOrg(false);
                   setOrgNameDraft(organization?.name ?? '');
                 }}
-                className="oitiva-focus cursor-pointer rounded-xl border border-[#DDD5C7] bg-white px-3 py-2 text-xs font-medium text-[#5A4D52] hover:bg-[#F7F4EE]"
               >
                 Cancelar
-              </button>
+              </Button>
             </form>
           ) : (
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
               <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[#1F191C]">
                 {organization?.name ?? 'Equipe do Escritório'}
               </h1>
@@ -344,37 +371,128 @@ export function TeamPage() {
           )}
           <p className="mt-1 text-sm text-[#5A4D52]">
             Gerencie sócios, advogados, estagiários e convites de acesso ao seu
-            escritório.
+            escritório com controle por função.
           </p>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
           onClick={() => {
             setInviteError(null);
             setIsInviteOpen(true);
           }}
-          className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6B1D33] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#521426]"
+          leftIcon={<UserPlus className="h-4 w-4" />}
         >
-          <UserPlus className="h-4 w-4" aria-hidden="true" />
           Convidar membro
-        </button>
+        </Button>
       </header>
 
-      {error && (
+      {/* Indicadores Administrativos Reais */}
+      {!isLoading && (
+        <section
+          aria-label="Indicadores da equipe"
+          className="grid grid-cols-2 gap-4 lg:grid-cols-4"
+        >
+          {[
+            {
+              label: 'INTEGRANTES ATIVOS',
+              value: teamMetrics.totalMembers,
+              icon: Users,
+              chipClass: 'bg-[#F7F4EE] text-[#6B1D33]',
+              valueClass: 'text-[#1F191C]',
+            },
+            {
+              label: 'SÓCIOS / ADMIN',
+              value: teamMetrics.managersCount,
+              icon: Shield,
+              chipClass: 'bg-[#6B1D33]/10 text-[#6B1D33]',
+              valueClass: 'text-[#6B1D33]',
+            },
+            {
+              label: 'ADVOGADOS / ESTAG.',
+              value: teamMetrics.lawyersCount,
+              icon: Users,
+              chipClass: 'bg-[#ECFDF5] text-[#0F6B4A]',
+              valueClass: 'text-[#0F6B4A]',
+            },
+            {
+              label: 'CONVITES PENDENTES',
+              value: teamMetrics.pendingCount,
+              icon: Mail,
+              chipClass: 'bg-[#FBF6EB] text-[#B5893D]',
+              valueClass: 'text-[#8C6520]',
+            },
+          ].map((kpi) => {
+            const Icon = kpi.icon;
+            return (
+              <SpotlightCard
+                key={kpi.label}
+                interactive={false}
+                className="p-4 sm:p-5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#5A4D52] sm:text-[11px]">
+                    {kpi.label}
+                  </p>
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8 ${kpi.chipClass}`}
+                  >
+                    <Icon
+                      className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </div>
+                <p
+                  className={`mt-2.5 font-mono text-2xl font-bold tabular-nums ${kpi.valueClass}`}
+                >
+                  {kpi.value}
+                </p>
+              </SpotlightCard>
+            );
+          })}
+        </section>
+      )}
+
+      {error && !isLoading && members.length === 0 ? (
+        <ErrorState
+          title="Não foi possível carregar a equipe"
+          message={error}
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadTeamData()}
+            >
+              Tentar novamente
+            </Button>
+          }
+        />
+      ) : error ? (
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+          className="flex items-center justify-between gap-2.5 rounded-xl border border-[#9F1239]/25 bg-[#FFF1F2] px-4 py-3 text-sm text-[#9F1239]"
         >
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {error}
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Fechar alerta"
+            className="oitiva-focus cursor-pointer rounded p-1 hover:bg-[#9F1239]/10"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
-      )}
+      ) : null}
 
       {notice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          className="flex items-center justify-between gap-2.5 rounded-xl border border-[#0F6B4A]/25 bg-[#ECFDF5] px-4 py-3 text-sm text-[#0F6B4A]"
         >
           <span className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -384,7 +502,7 @@ export function TeamPage() {
             type="button"
             onClick={() => setNotice(null)}
             aria-label="Fechar aviso"
-            className="cursor-pointer rounded p-1 hover:bg-emerald-100"
+            className="oitiva-focus cursor-pointer rounded p-1 hover:bg-[#0F6B4A]/10"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -516,7 +634,7 @@ export function TeamPage() {
           </SpotlightCard>
 
           {/* Convites Pendentes */}
-          <SpotlightCard interactive={false}>
+          <Card padding="none" className="overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#EFEAE0] px-6 py-4">
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FBF6EB] text-[#B5893D]">
@@ -532,10 +650,26 @@ export function TeamPage() {
             </div>
 
             {pendingInvites.length === 0 ? (
-              <p className="px-6 py-8 text-center text-xs text-[#5A4D52]">
-                Nenhum convite pendente no momento. Clique em &ldquo;Convidar
-                membro&rdquo; para gerar um link de entrada para o escritório.
-              </p>
+              <div className="p-6">
+                <EmptyState
+                  icon={<Mail className="h-5 w-5" />}
+                  title="Nenhum convite pendente"
+                  description="Gere um link de convite de uso único (validade 7 dias) para adicionar sócios, advogados ou estagiários ao escritório."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setInviteError(null);
+                        setIsInviteOpen(true);
+                      }}
+                      leftIcon={<UserPlus className="h-3.5 w-3.5" />}
+                    >
+                      Convidar membro
+                    </Button>
+                  }
+                />
+              </div>
             ) : (
               <ul className="divide-y divide-[#EFEAE0]">
                 {pendingInvites.map((invite) => (
@@ -543,11 +677,12 @@ export function TeamPage() {
                     key={invite.id}
                     className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-[#1F191C]">
+                        <p className="truncate text-sm font-semibold text-[#1F191C]">
                           {invite.email}
                         </p>
+                        <StatusBadge status="pending" label="Pendente" />
                         <span className="rounded-full bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#521426] ring-1 ring-[#E5DEC9]">
                           {formatRoleLabel(invite.role)}
                         </span>
@@ -558,243 +693,200 @@ export function TeamPage() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={revokingInviteId === invite.id}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={revokingInviteId === invite.id}
                       onClick={() => void handleRevokeInvite(invite)}
-                      className="oitiva-focus inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                      leftIcon={
+                        revokingInviteId !== invite.id ? (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        ) : undefined
+                      }
+                      className="self-start border-[#9F1239]/25 text-[#9F1239] hover:border-[#9F1239]/40 hover:bg-[#FFF1F2] sm:self-center"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {revokingInviteId === invite.id
-                        ? 'Revogando...'
-                        : 'Revogar'}
-                    </button>
+                      Revogar
+                    </Button>
                   </li>
                 ))}
               </ul>
             )}
-          </SpotlightCard>
+          </Card>
         </>
       )}
 
       {/* Modal Convidar Membro */}
-      {isInviteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="invite-modal-title"
-            className="w-full max-w-md rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h2
-                id="invite-modal-title"
-                className="font-editorial text-xl font-semibold tracking-tight text-[#1F191C]"
-              >
-                Convidar Membro para o Escritório
-              </h2>
-              <button
-                type="button"
-                disabled={isSendingInvite}
-                onClick={() => setIsInviteOpen(false)}
-                aria-label="Fechar modal"
-                className="oitiva-focus cursor-pointer rounded-lg p-1 text-[#8D8186] hover:bg-[#F7F4EE]"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleCreateInvite}
-              noValidate
-              className="space-y-4"
+      <Modal
+        open={isInviteOpen}
+        onClose={() => {
+          if (!isSendingInvite) setIsInviteOpen(false);
+        }}
+        title="Convidar Membro para o Escritório"
+        subtitle="O convite gera um link seguro de uso único com validade de 7 dias."
+        size="sm"
+        preventClose={isSendingInvite}
+      >
+        <form onSubmit={handleCreateInvite} noValidate className="space-y-4">
+          {inviteError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#9F1239]/25 bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#9F1239]"
             >
-              {inviteError && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
-                >
-                  {inviteError}
-                </div>
-              )}
+              {inviteError}
+            </div>
+          )}
 
-              <div>
-                <label
-                  htmlFor="invite-email"
-                  className="block text-sm font-medium text-[#1F191C]"
-                >
-                  E-mail do convidado
-                </label>
-                <input
-                  id="invite-email"
-                  name="inviteEmail"
-                  type="email"
-                  required
-                  disabled={isSendingInvite}
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="advogado@escritorio.adv.br"
-                  className="oitiva-focus mt-1.5 h-11 w-full rounded-xl border border-[#DDD5C7] px-3.5 text-sm text-[#1F191C]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="invite-role"
-                  className="block text-sm font-medium text-[#1F191C]"
-                >
-                  Papel no escritório
-                </label>
-                <select
-                  id="invite-role"
-                  name="inviteRole"
-                  disabled={isSendingInvite}
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as UserRole)}
-                  className="oitiva-focus mt-1.5 h-11 w-full rounded-xl border border-[#DDD5C7] bg-white px-3.5 text-sm text-[#1F191C]"
-                >
-                  <option value="SELLER">
-                    Advogado / Estagiário — atua nos processos autorizados
-                  </option>
-                  <option value="MANAGER">
-                    Sócio / Admin — gestão completa do escritório, equipe e
-                    faturamento
-                  </option>
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  disabled={isSendingInvite}
-                  onClick={() => setIsInviteOpen(false)}
-                  className="oitiva-focus cursor-pointer rounded-xl border border-[#DDD5C7] px-4 py-2 text-sm font-medium text-[#5A4D52] hover:bg-[#F7F4EE]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSendingInvite}
-                  className="oitiva-focus oitiva-press cursor-pointer rounded-xl bg-[#6B1D33] px-4 py-2 text-sm font-semibold text-white hover:bg-[#521426] disabled:opacity-60"
-                >
-                  {isSendingInvite ? 'Gerando link...' : 'Gerar link de convite'}
-                </button>
-              </div>
-            </form>
+          <div>
+            <FieldLabel htmlFor="invite-email" required>
+              E-mail do convidado
+            </FieldLabel>
+            <Input
+              id="invite-email"
+              name="inviteEmail"
+              type="email"
+              required
+              disabled={isSendingInvite}
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="advogado@escritorio.adv.br"
+              className="mt-1.5"
+            />
           </div>
-        </div>
-      )}
+
+          <div>
+            <FieldLabel htmlFor="invite-role">Papel no escritório</FieldLabel>
+            <Select
+              id="invite-role"
+              name="inviteRole"
+              disabled={isSendingInvite}
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as UserRole)}
+              className="mt-1.5"
+            >
+              <option value="SELLER">
+                Advogado / Estagiário — atua nos processos autorizados
+              </option>
+              <option value="MANAGER">
+                Sócio / Admin — gestão completa do escritório, equipe e
+                faturamento
+              </option>
+            </Select>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSendingInvite}
+              onClick={() => setIsInviteOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={isSendingInvite}
+              loadingLabel="Gerando link..."
+            >
+              Gerar link de convite
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Modal Link de Convite Gerado */}
-      {createdInvite && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="invite-link-modal-title"
-            className="w-full max-w-lg rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-2xl"
+      <Modal
+        open={Boolean(createdInvite)}
+        onClose={() => setCreatedInvite(null)}
+        title="Link de convite pronto"
+        icon={<Link2 className="h-5 w-5 text-[#0F6B4A]" />}
+        size="md"
+        footer={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setCreatedInvite(null)}
           >
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                <Link2 className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2
-                  id="invite-link-modal-title"
-                  className="font-editorial text-xl font-semibold text-[#1F191C]"
-                >
-                  Link de convite pronto
-                </h2>
-                <p className="mt-1 text-sm text-[#5A4D52]">
-                  Envie o link abaixo para{' '}
-                  <strong className="font-semibold text-[#1F191C]">
-                    {createdInvite.email}
-                  </strong>{' '}
-                  por WhatsApp ou e-mail. Ele é válido por{' '}
-                  <strong>7 dias</strong> e de uso único.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3">
+            Concluir
+          </Button>
+        }
+      >
+        {createdInvite && (
+          <div className="space-y-4">
+            <p className="text-sm text-[#5A4D52]">
+              Envie o link abaixo para{' '}
+              <strong className="font-semibold text-[#1F191C]">
+                {createdInvite.email}
+              </strong>{' '}
+              por WhatsApp ou e-mail. Ele é válido por{' '}
+              <strong>7 dias</strong> e de uso único.
+            </p>
+            <div className="flex flex-col gap-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3 sm:flex-row sm:items-center">
               <code className="flex-1 break-all font-mono text-xs text-[#1F191C]">
                 {createdInvite.inviteUrl}
               </code>
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => void handleCopyInviteLink()}
-                className="oitiva-focus oitiva-press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#6B1D33] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#521426]"
+                leftIcon={
+                  linkCopied ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )
+                }
+                className="shrink-0"
               >
-                {linkCopied ? (
-                  <>
-                    <Check
-                      className="h-3.5 w-3.5 text-emerald-300"
-                      aria-hidden="true"
-                    />
-                    Copiado
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copiar link
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setCreatedInvite(null)}
-                className="oitiva-focus oitiva-press cursor-pointer rounded-xl bg-[#6B1D33] px-4 py-2 text-sm font-semibold text-white hover:bg-[#521426]"
-              >
-                Concluir
-              </button>
+                {linkCopied ? 'Copiado' : 'Copiar link'}
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Modal Confirmação de Remoção de Membro */}
-      {removingMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B090F]/60 p-4 backdrop-blur-xs">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="remove-member-title"
-            className="w-full max-w-md rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-2xl"
-          >
-            <h2
-              id="remove-member-title"
-              className="font-editorial text-lg font-semibold text-[#1F191C]"
+      <Modal
+        open={Boolean(removingMember)}
+        onClose={() => {
+          if (!isRemovingMember) setRemovingMember(null);
+        }}
+        title={
+          removingMember
+            ? `Remover "${removingMember.name}" do escritório?`
+            : 'Remover membro'
+        }
+        size="sm"
+        preventClose={isRemovingMember}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isRemovingMember}
+              onClick={() => setRemovingMember(null)}
             >
-              Remover &ldquo;{removingMember.name}&rdquo; do escritório?
-            </h2>
-            <p className="mt-2 text-sm text-[#5A4D52]">
-              O acesso deste usuário aos processos e audiências será encerrado
-              imediatamente.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isRemovingMember}
-                onClick={() => setRemovingMember(null)}
-                className="oitiva-focus cursor-pointer rounded-xl border border-[#DDD5C7] px-4 py-2 text-sm font-medium text-[#5A4D52] hover:bg-[#F7F4EE]"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isRemovingMember}
-                onClick={() => void handleConfirmRemoveMember()}
-                className="oitiva-focus oitiva-press cursor-pointer rounded-xl bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
-              >
-                {isRemovingMember ? 'Removendo...' : 'Confirmar remoção'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              loading={isRemovingMember}
+              loadingLabel="Removendo..."
+              onClick={() => void handleConfirmRemoveMember()}
+            >
+              Confirmar remoção
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[#5A4D52]">
+          O acesso deste usuário aos processos e audiências será encerrado
+          imediatamente.
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
   formatSpeakerDisplay,
   getSpeakerRoleMeta,
 } from '../utils/speakerRoles';
-import { useToast } from './ui/ToastProvider';
+import { StatusBadge, useToast } from './ui';
 
 interface ForensicTranscriptPanelProps {
   meetingId: string;
@@ -353,11 +353,11 @@ export function ForensicTranscriptPanel({
       )}
 
       {filteredSegments.length === 0 ? (
-        <p className="mt-6 rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
+        <p className="mt-6 rounded-xl border border-dashed border-[#D9CFC0] bg-[#FAF8F4] py-8 text-center text-xs text-[#5A4D52]">
           Nenhum trecho encontrado com os filtros aplicados.
         </p>
       ) : (
-        <div className="mt-4 max-h-[540px] space-y-2.5 overflow-y-auto pr-1">
+        <div className="mt-4 max-h-[560px] space-y-2.5 overflow-y-auto pr-1">
           {filteredSegments.map((seg, idx) => {
             const segId =
               seg.id || seg.segmentId || `S${String(idx + 1).padStart(3, '0')}`;
@@ -391,14 +391,14 @@ export function ForensicTranscriptPanel({
                   segmentRefs.current[segId] = el;
                 }}
                 data-segment-id={segId}
-                className={`rounded-xl border p-3.5 transition ${
+                className={`rounded-xl border p-4 transition ${
                   isHighlighted
-                    ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-400/50'
+                    ? 'border-[#B5893D] bg-[#FBF5E6]/80 ring-2 ring-[#B5893D]/40'
                     : isActive
-                      ? 'border-indigo-300 bg-indigo-50/50 ring-1 ring-indigo-200'
+                      ? 'border-[#B5893D]/80 bg-[#FBF5E6]/55 ring-1 ring-[#B5893D]/30'
                       : seg.humanReviewed
-                        ? 'border-emerald-200/80 bg-emerald-50/20'
-                        : 'border-slate-200/80 bg-white hover:border-slate-300'
+                        ? 'border-[#0F6B4A]/30 bg-[#ECFDF5]/35'
+                        : 'border-[#E5DEC9] bg-white hover:border-[#D4C8B6]'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -407,7 +407,7 @@ export function ForensicTranscriptPanel({
                       type="button"
                       onClick={() => onSeek(seg.startSeconds)}
                       title={`Saltar para ${formatMmSs(seg.startSeconds)} (inicia 2s antes)`}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-indigo-700 ring-1 ring-inset ring-indigo-600/20 transition hover:bg-indigo-100"
+                      className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FBF6EB] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B] transition hover:bg-[#F4EAD2]"
                     >
                       <Play
                         className="h-2.5 w-2.5 fill-current"
@@ -419,7 +419,7 @@ export function ForensicTranscriptPanel({
                     <span
                       className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
                         roleMeta?.chipClass ??
-                        'bg-slate-100 text-slate-700 ring-slate-600/15'
+                        'bg-[#F7F4EE] text-[#3F3539] ring-[#E5DEC9]'
                       }`}
                     >
                       {displaySpeaker}
@@ -437,9 +437,16 @@ export function ForensicTranscriptPanel({
                     )}
 
                     {isEdited && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-semibold text-[#92400E] ring-1 ring-inset ring-[#B5893D]/40">
                         Editado
                       </span>
+                    )}
+
+                    {!seg.humanReviewed && (
+                      <StatusBadge
+                        status="awaiting_review"
+                        label="Ancorada no áudio — conferir"
+                      />
                     )}
                   </div>
 
@@ -452,10 +459,10 @@ export function ForensicTranscriptPanel({
                             prev === segId ? null : segId,
                           )
                         }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E5DEC9] bg-white px-2 py-1 text-[11px] font-medium text-[#5A4D52] hover:bg-[#FAF8F4]"
                       >
                         <History className="h-3 w-3" aria-hidden="true" />
-                        Ver transcrição original
+                        Ver original
                       </button>
                     )}
 
@@ -464,7 +471,7 @@ export function ForensicTranscriptPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => startEdit(seg, segId)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E5DEC9] bg-white px-2 py-1 text-[11px] font-medium text-[#3F3539] hover:bg-[#FAF8F4] disabled:opacity-50"
                       >
                         <Edit3 className="h-3 w-3" aria-hidden="true" />
                         Editar
@@ -477,7 +484,7 @@ export function ForensicTranscriptPanel({
                         disabled={isBusy}
                         onClick={() => void handleToggleReviewed(segId, false)}
                         title="Clique para desfazer conferência"
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition hover:bg-emerald-100 disabled:opacity-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#0F6B4A] ring-1 ring-inset ring-[#0F6B4A]/30 transition hover:bg-[#D1FAE5] disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                         Conferida · {seg.reviewedByName || 'Usuário'}
@@ -487,11 +494,11 @@ export function ForensicTranscriptPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleToggleReviewed(segId, true)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3F3539] transition hover:border-[#0F6B4A]/40 hover:bg-[#ECFDF5] hover:text-[#0F6B4A] disabled:opacity-50"
                       >
                         {isBusy ? (
                           <Loader2
-                            className="h-3 w-3 animate-spin"
+                            className="h-3 w-3 animate-spin motion-reduce:animate-none"
                             aria-hidden="true"
                           />
                         ) : (
@@ -510,7 +517,7 @@ export function ForensicTranscriptPanel({
                       aria-label={`Editar fala ${segId}`}
                       value={editDraftText}
                       onChange={(e) => setEditDraftText(e.target.value)}
-                      className="w-full rounded-xl border border-indigo-300 bg-white p-2.5 text-sm leading-relaxed text-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                      className="oitiva-focus w-full rounded-xl border border-[#B5893D] bg-white p-3 text-sm leading-relaxed text-[#1F191C]"
                     />
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <button
@@ -520,7 +527,7 @@ export function ForensicTranscriptPanel({
                           setEditingSegmentId(null);
                           setEditDraftText('');
                         }}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-semibold text-[#5A4D52] hover:bg-[#FAF8F4]"
                       >
                         <X className="h-3 w-3" aria-hidden="true" />
                         Cancelar
@@ -529,7 +536,7 @@ export function ForensicTranscriptPanel({
                         type="button"
                         disabled={isBusy || !editDraftText.trim()}
                         onClick={() => void handleSaveEdit(segId, false)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-900 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#6B1D33] bg-white px-3 py-1.5 text-xs font-semibold text-[#6B1D33] hover:bg-[#FBF6EB] disabled:opacity-50"
                       >
                         Salvar
                       </button>
@@ -537,7 +544,7 @@ export function ForensicTranscriptPanel({
                         type="button"
                         disabled={isBusy || !editDraftText.trim()}
                         onClick={() => void handleSaveEdit(segId, true)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0F6B4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B5339] disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Salvar e marcar conferida
@@ -545,13 +552,13 @@ export function ForensicTranscriptPanel({
                     </div>
                   </div>
                 ) : (
-                  <p className="mt-2 text-sm leading-relaxed text-slate-800">
+                  <p className="mt-2.5 text-[14.5px] leading-relaxed text-[#1F191C]">
                     {renderHighlightedText(seg.text, searchQuery)}
                   </p>
                 )}
 
                 {openOriginalId === segId && seg.originalText && (
-                  <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950">
+                  <div className="mt-2.5 rounded-lg border border-[#DFC99B] bg-[#FFFBEB]/80 p-3 text-xs text-[#7C5818]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold">
                         Transcrição bruta original da IA (preservada para
@@ -561,17 +568,17 @@ export function ForensicTranscriptPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleRestoreOriginal(segId)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                        className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DFC99B] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6B1D33] hover:bg-[#FBF6EB] disabled:opacity-50"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
                         Restaurar original
                       </button>
                     </div>
-                    <p className="mt-1.5 italic leading-relaxed text-slate-800">
+                    <p className="mt-1.5 italic leading-relaxed text-[#3F3539]">
                       &ldquo;{seg.originalText}&rdquo;
                     </p>
                     {seg.editedByName && (
-                      <p className="mt-1 font-mono text-[10.5px] text-amber-800">
+                      <p className="mt-1 font-mono text-[10.5px] text-[#92400E]">
                         Editado por {seg.editedByName}
                         {seg.editedAt
                           ? ` em ${new Date(seg.editedAt).toLocaleString('pt-BR')}`

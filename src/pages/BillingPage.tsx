@@ -25,13 +25,22 @@ import {
   createBillingPortalSession,
   createCheckoutSession,
   createCreditPackCheckout,
-  fetchBillingStatus,
   updateOrganizationPrivacy,
 } from '../services/api';
-import { publishBillingStatus } from '../services/billingCache';
-import { CardsGridSkeleton } from '../components/ui/Skeleton';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
-import { useToast } from '../components/ui/ToastProvider';
+import {
+  getCachedBillingStatus,
+  publishBillingStatus,
+  subscribeBillingStatus,
+} from '../services/billingCache';
+import {
+  Button,
+  Card,
+  CardsGridSkeleton,
+  EmptyState,
+  ErrorState,
+  SpotlightCard,
+  useToast,
+} from '../components/ui';
 
 function formatHoursAndMinutes(totalMinutes: number): string {
   const safe = Math.max(0, Math.round(totalMinutes));
@@ -112,11 +121,11 @@ export function BillingPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [savingRetention, setSavingRetention] = useState(false);
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(async (force = true) => {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await fetchBillingStatus();
+      const data = await getCachedBillingStatus({ force });
       setStatus(data);
       publishBillingStatus(data);
     } catch (err) {
@@ -132,11 +141,18 @@ export function BillingPage() {
 
   useEffect(() => {
     let active = true;
-    fetchBillingStatus()
+    const unsubscribe = subscribeBillingStatus((next) => {
+      if (active && next) {
+        setStatus(next);
+      }
+    });
+
+    // Força atualização apenas após retorno de checkout confirmado; caso contrário usa cache compartilhado (TTL 60s)
+    const shouldForce = checkoutParam === 'success';
+    getCachedBillingStatus({ force: shouldForce })
       .then((data) => {
         if (active) {
           setStatus(data);
-          publishBillingStatus(data);
           setError(null);
         }
       })
@@ -154,8 +170,9 @@ export function BillingPage() {
       });
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, []);
+  }, [checkoutParam]);
 
   const handleCheckoutPlan = async (plan: PaidPlanCode) => {
     setActionError(null);
@@ -243,17 +260,19 @@ export function BillingPage() {
 
   if (error || !status) {
     return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">
-        <p className="font-semibold">Erro ao carregar faturamento</p>
-        <p className="mt-1">{error ?? 'Resposta inválida do servidor.'}</p>
-        <button
-          type="button"
-          onClick={() => void loadStatus()}
-          className="oitiva-focus mt-3 cursor-pointer rounded-xl bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800"
-        >
-          Tentar novamente
-        </button>
-      </div>
+      <ErrorState
+        title="Erro ao carregar faturamento"
+        message={error ?? 'Resposta inválida do servidor.'}
+        action={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadStatus(true)}
+          >
+            Tentar novamente
+          </Button>
+        }
+      />
     );
   }
 
@@ -261,16 +280,20 @@ export function BillingPage() {
   const monthlyUsed = status.monthlyMinutesUsed ?? status.usage.uploadMinutes;
   const monthlyLimit =
     status.monthlyMinutesLimit ?? status.limits.uploadMinutesPerCycle;
+  const monthlyRemaining = Math.max(0, monthlyLimit - monthlyUsed);
   const monthlyPct = progressPercent(monthlyUsed, monthlyLimit);
   const creditBalance = status.creditMinutesBalance ?? 0;
   const creditExpiresAt = status.creditMinutesExpiresAt ?? null;
-  const subscriptionPlans = status.subscriptionPlans ?? status.catalog.filter((p) => p.code === 'GROWTH' || p.code === 'SCALE');
+  const subscriptionPlans =
+    status.subscriptionPlans ??
+    status.catalog.filter((p) => p.code === 'GROWTH' || p.code === 'SCALE');
   const creditPacks = status.creditPacks ?? [];
   const creditHistory = status.creditHistory ?? [];
   const isActiveSubscriber = status.subscriptionStatus === 'ACTIVE';
+  const isNearLimit = monthlyLimit > 0 && monthlyPct >= 80;
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8">
       {/* Cabeçalho */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -288,22 +311,74 @@ export function BillingPage() {
         </div>
 
         {status.hasStripeCustomer && (
-          <button
-            type="button"
-            disabled={portalLoading}
+          <Button
+            variant="outline"
+            size="md"
+            loading={portalLoading}
             onClick={() => void handleOpenPortal()}
-            className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#DDD5C7] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F191C] shadow-xs transition hover:border-[#6B1D33] hover:text-[#6B1D33] disabled:cursor-not-allowed disabled:opacity-60"
+            leftIcon={
+              !portalLoading ? (
+                <CreditCard className="h-3.5 w-3.5 text-[#6B1D33]" />
+              ) : undefined
+            }
+            rightIcon={<ExternalLink className="h-3.5 w-3.5 text-[#8D8186]" />}
           >
-            {portalLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <CreditCard className="h-3.5 w-3.5 text-[#6B1D33]" />
-            )}
             Gerenciar assinatura no Stripe
-            <ExternalLink className="h-3.5 w-3.5 text-[#8D8186]" />
-          </button>
+          </Button>
         )}
       </div>
+
+      {/* Alertas de estado financeiro real */}
+      {status.subscriptionStatus === 'PAST_DUE' && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#9F1239]/25 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                Pagamento pendente na sua assinatura
+              </p>
+              <p className="mt-0.5">
+                Atualize o método de pagamento no portal Stripe para evitar
+                interrupção no processamento de novas audiências.
+              </p>
+            </div>
+          </div>
+          {status.hasStripeCustomer && (
+            <Button
+              variant="destructive"
+              size="sm"
+              loading={portalLoading}
+              onClick={() => void handleOpenPortal()}
+            >
+              Regularizar no Stripe
+            </Button>
+          )}
+        </div>
+      )}
+
+      {isNearLimit && creditBalance === 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-2xl border border-[#B5893D]/40 bg-[#FFFBEB] p-4 text-xs text-[#92400E]"
+        >
+          <AlertTriangle
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <div>
+            <p className="font-semibold">
+              Franquia mensal próxima do limite ({monthlyPct}% utilizada)
+            </p>
+            <p className="mt-0.5">
+              Restam {formatHoursAndMinutes(monthlyRemaining)} neste ciclo. Você
+              pode adquirir um pacote avulso de horas ou fazer upgrade abaixo.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Banners pós-checkout */}
       {checkoutParam === 'success' && (
@@ -430,10 +505,17 @@ export function BillingPage() {
                 style={{ width: `${monthlyPct}%` }}
               />
             </div>
-            <p className="mt-2 text-[11px] text-[#5A4D52]">
-              O Processo Trabalhista Demo (TRT-15) nunca desconta minutos da sua
-              franquia.
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A4D52]">
+              <span>
+                Restantes no ciclo:{' '}
+                <strong className="font-mono text-[#1F191C]">
+                  {formatHoursAndMinutes(monthlyRemaining)}
+                </strong>
+              </span>
+              <span>
+                Demo TRT-15 não desconta minutos da franquia.
+              </span>
+            </div>
           </div>
         </section>
 
@@ -660,7 +742,7 @@ export function BillingPage() {
       </section>
 
       {/* Extrato de Créditos (CreditLedger) */}
-      <section className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+      <Card padding="lg">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-[#6B1D33]" aria-hidden="true" />
           <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
@@ -669,11 +751,13 @@ export function BillingPage() {
         </div>
 
         {creditHistory.length === 0 ? (
-          <p className="mt-3 text-xs text-[#5A4D52]">
-            Nenhuma movimentação de pacotes avulsos registrada ainda. Quando
-            você comprar um pacote ou consumir minutos excedentes, cada
-            lançamento aparecerá aqui com saldo auditável.
-          </p>
+          <div className="mt-4">
+            <EmptyState
+              icon={<Coins className="h-5 w-5" />}
+              title="Nenhuma movimentação de créditos registrada"
+              description="Quando você comprar um pacote avulso de horas ou consumir minutos excedentes da franquia, cada lançamento aparecerá aqui com data, saldo e validade auditáveis."
+            />
+          </div>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -717,7 +801,7 @@ export function BillingPage() {
             </table>
           </div>
         )}
-      </section>
+      </Card>
 
       {/* Governança, Kill-Switch & Retenção LGPD */}
       {status.observability && (
