@@ -57,7 +57,13 @@ import {
 import { resolveMeetingCaseLink } from '../utils/meetingCaseLink';
 import { formatPtBrDateTime } from '../utils/meetingLabels';
 
-type FilterTab = 'ALL' | 'COMPLETED' | 'PROCESSING' | 'FAILED' | 'UNLINKED';
+type FilterTab =
+  | 'ALL'
+  | 'COMPLETED'
+  | 'PROCESSING'
+  | 'FAILED'
+  | 'LINKED'
+  | 'UNLINKED';
 type SortMode = 'recent' | 'oldest' | 'title';
 
 const MAX_VIDEO_SIZE_BYTES = 2 * 1024 * 1024 * 1024;
@@ -144,6 +150,8 @@ export function MeetingsListPage() {
 
   // Ações por item
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] =
+    useState<MeetingListItem | null>(null);
 
   const loadInitial = useCallback(async () => {
     setError(null);
@@ -280,6 +288,7 @@ export function MeetingsListPage() {
       }
       if (activeTab === 'FAILED' && m.status !== 'FAILED') return false;
       const linkedCase = resolveMeetingCaseLink(m, casesById);
+      if (activeTab === 'LINKED' && !linkedCase) return false;
       if (activeTab === 'UNLINKED' && linkedCase) return false;
 
       if (selectedCaseId) {
@@ -548,9 +557,9 @@ export function MeetingsListPage() {
             icon: Scale,
             chipClass: 'bg-[#6B1D33]/10 text-[#6B1D33]',
             valueClass: 'text-[#6B1D33]',
-            selected: activeTab === 'UNLINKED',
+            selected: activeTab === 'LINKED',
             onClick: () =>
-              setActiveTab((prev) => (prev === 'UNLINKED' ? 'ALL' : 'UNLINKED')),
+              setActiveTab((prev) => (prev === 'LINKED' ? 'ALL' : 'LINKED')),
           },
         ].map((kpi) => {
           const Icon = kpi.icon;
@@ -847,7 +856,7 @@ export function MeetingsListPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
-                    {item.status === 'FAILED' && (
+                    {item.status === 'FAILED' && !item.mediaPurgedAt && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -870,7 +879,7 @@ export function MeetingsListPage() {
                     <button
                       type="button"
                       disabled={busyId === item.id}
-                      onClick={() => void handleDelete(item)}
+                      onClick={() => setPendingDeleteItem(item)}
                       aria-label={`Excluir audiência ${item.title}`}
                       className="oitiva-focus cursor-pointer rounded-lg p-1.5 text-[#8D8186] transition hover:bg-[#FFF1F2] hover:text-[#9F1239] disabled:opacity-50"
                     >
@@ -896,6 +905,49 @@ export function MeetingsListPage() {
           </div>
         )}
       </Card>
+
+      {/* Modal de confirmação de exclusão */}
+      <Modal
+        open={Boolean(pendingDeleteItem)}
+        onClose={() => {
+          if (!busyId) setPendingDeleteItem(null);
+        }}
+        title="Excluir audiência permanentemente?"
+        subtitle="Esta ação remove o arquivo de mídia do armazenamento criptografado e a transcrição associada."
+        size="sm"
+        preventClose={Boolean(busyId)}
+      >
+        {pendingDeleteItem && (
+          <div className="space-y-4">
+            <p className="rounded-xl border border-[#E5DDD0] bg-[#FAF8F4] px-3.5 py-2.5 text-sm font-medium text-[#1F191C]">
+              {pendingDeleteItem.title}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={Boolean(busyId)}
+                onClick={() => setPendingDeleteItem(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                loading={busyId === pendingDeleteItem.id}
+                onClick={() => {
+                  const target = pendingDeleteItem;
+                  void handleDelete(target).finally(() =>
+                    setPendingDeleteItem(null),
+                  );
+                }}
+              >
+                Confirmar exclusão
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Modal Enviar Audiência (Design System Oitiva) */}
       <Modal

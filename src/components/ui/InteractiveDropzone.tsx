@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   FileAudio,
+  FileText,
   FileVideo,
   RefreshCw,
   UploadCloud,
@@ -100,7 +101,10 @@ export function InteractiveDropzone({
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#6B1D33] text-[#F5E7C8]">
-                {isAudioFile ? (
+                {file.type === 'application/pdf' ||
+                /\.pdf$/i.test(file.name) ? (
+                  <FileText className="h-5 w-5" aria-hidden="true" />
+                ) : isAudioFile ? (
                   <FileAudio className="h-5 w-5" aria-hidden="true" />
                 ) : (
                   <FileVideo className="h-5 w-5" aria-hidden="true" />
@@ -112,7 +116,9 @@ export function InteractiveDropzone({
                 </p>
                 <p className="font-mono text-[11px] text-[#5A4D52]">
                   {(file.size / (1024 * 1024)).toFixed(2)} MB ·{' '}
-                  {file.type || (isAudioFile ? 'Áudio' : 'Vídeo')}
+                  {file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+                    ? 'Documento PDF'
+                    : file.type || (isAudioFile ? 'Áudio' : 'Vídeo')}
                 </p>
               </div>
             </div>

@@ -33,14 +33,14 @@ export function PlanLimitBanner({ error }: PlanLimitBannerProps) {
       {isManager ? (
         <Link
           to={error.upgradeUrl || '/billing'}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2B0F18] px-4 py-2 text-xs font-semibold text-[#F7F4EE] transition hover:bg-[#521426]"
         >
-          <Crown className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+          <Crown className="h-3.5 w-3.5 text-[#C99D4E]" aria-hidden="true" />
           Ver Planos e Fazer Upgrade
         </Link>
       ) : (
-        <span className="shrink-0 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900">
-          Solicite o upgrade ao gestor da sua equipe
+        <span className="shrink-0 rounded-xl border border-[#DFC99B] bg-white px-3 py-1.5 text-xs font-medium text-[#521426]">
+          Solicite o upgrade ao Sócio / Admin do escritório
         </span>
       )}
     </div>

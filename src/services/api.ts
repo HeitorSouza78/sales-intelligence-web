@@ -704,7 +704,7 @@ export async function fetchMeetings(options?: {
 
   const res = await authFetch(`/meetings${query ? `?${query}` : ''}`);
   if (!res.ok) {
-    throw new Error('Não foi possível carregar suas reuniões.');
+    throw new Error('Não foi possível carregar suas audiências.');
   }
   return res.json() as Promise<PaginatedMeetingsResponse>;
 }
@@ -714,10 +714,10 @@ export async function deleteMeeting(id: string): Promise<void> {
     method: 'DELETE',
   });
   if (res.status === 404) {
-    throw new Error('Reunião não encontrada.');
+    throw new Error('Audiência não encontrada.');
   }
   if (!res.ok) {
-    throw new Error('Não foi possível excluir a reunião.');
+    throw new Error('Não foi possível excluir a audiência.');
   }
 }
 
@@ -728,18 +728,18 @@ export async function reprocessMeeting(
     method: 'POST',
   });
   if (res.status === 404) {
-    throw new Error('Reunião não encontrada.');
+    throw new Error('Audiência não encontrada.');
   }
   if (res.status === 400) {
     throw new Error(
       await readFriendlyErrorMessage(
         res,
-        'Esta reunião não está elegível para reprocessamento.',
+        'Esta audiência não está elegível para reprocessamento.',
       ),
     );
   }
   if (!res.ok) {
-    throw new Error('Não foi possível reprocessar a reunião.');
+    throw new Error('Não foi possível reprocessar a audiência.');
   }
   return res.json() as Promise<ReprocessMeetingResponse>;
 }
@@ -749,10 +749,10 @@ export async function fetchMeetingById(
 ): Promise<MeetingDetailResponse> {
   const res = await authFetch(`/meetings/${id}`);
   if (res.status === 404 || res.status === 403 || res.status === 400) {
-    throw new Error('Reunião não encontrada ou sem permissão de acesso.');
+    throw new Error('Audiência não encontrada ou sem permissão de acesso.');
   }
   if (!res.ok) {
-    throw new Error('Não foi possível carregar os detalhes da reunião.');
+    throw new Error('Não foi possível carregar os detalhes da audiência.');
   }
   return res.json() as Promise<MeetingDetailResponse>;
 }
@@ -792,7 +792,7 @@ export async function requestUploadUrl(
     throw new Error(
       await readFriendlyErrorMessage(
         res,
-        'Título, playbook ou tamanho do arquivo inválido.',
+        'Título, formato ou tamanho do arquivo inválido.',
       ),
     );
   }

@@ -47,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-4 left-4 z-[60] flex max-w-[calc(100vw-2rem)] flex-col gap-2 sm:left-auto sm:w-full sm:max-w-sm"
       >
         {toasts.map((toast) => {
           const isSuccess = toast.tone === 'success';

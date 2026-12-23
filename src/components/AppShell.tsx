@@ -50,6 +50,8 @@ function getInitials(name: string): string {
 function formatPlanBadge(plan: string): string {
   if (plan === 'SCALE' || plan === 'ENTERPRISE') return 'Banca';
   if (plan === 'GROWTH') return 'Escritório';
+  if (plan === 'STARTER') return 'Starter';
+  if (plan === 'SOLO') return 'Solo';
   if (plan === 'TRIAL') return 'Trial';
   return plan;
 }

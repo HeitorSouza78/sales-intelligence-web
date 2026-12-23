@@ -302,7 +302,7 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
       jsonResponse({ message: 'Meeting secret UUID not found' }, 404),
     );
     await expect(fetchMeetingById('123')).rejects.toThrow(
-      'Reunião não encontrada ou sem permissão de acesso.',
+      'Audiência não encontrada ou sem permissão de acesso.',
     );
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 413 }));

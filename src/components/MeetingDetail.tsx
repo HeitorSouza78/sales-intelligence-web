@@ -786,7 +786,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         </div>
       )}
 
-      <main aria-label="Detalhes e linha do tempo da audiência" className="space-y-5">
+      <section aria-label="Detalhes e linha do tempo da audiência" className="space-y-5">
         {/* Stepper Horizontal Forense Compacto (1 faixa no desktop / pílula recolhida no mobile) */}
         <ForensicProcessingTimeline
           steps={timelineSteps}
@@ -1122,7 +1122,7 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             </Card>
           </div>
         </div>
-      </main>
+      </section>
 
       {/* Modal de Exportação Forense Word (.docx) — Operação Independente */}
       {isExportModalOpen && legalCase && (

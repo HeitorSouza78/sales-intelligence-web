@@ -78,12 +78,16 @@ export function CommandPalette({
       inputRef.current?.focus();
     }, 30);
 
-    Promise.all([
-      fetchCases().catch(() => [] as LegalCaseListItem[]),
-      fetchMeetings({ limit: 25 })
-        .then((res) => res.items)
-        .catch(() => [] as MeetingListItem[]),
-    ])
+    Promise.resolve()
+      .then(() => {
+        if (active) setIsFetchingData(true);
+        return Promise.all([
+          fetchCases().catch(() => [] as LegalCaseListItem[]),
+          fetchMeetings({ limit: 25 })
+            .then((res) => res.items)
+            .catch(() => [] as MeetingListItem[]),
+        ]);
+      })
       .then(([caseList, meetingList]) => {
         if (!active) return;
         setCases(caseList);
@@ -285,6 +289,9 @@ export function CommandPalette({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        setQuery('');
+        setDebouncedQuery('');
+        setActiveIndex(0);
         onClose();
         return;
       }

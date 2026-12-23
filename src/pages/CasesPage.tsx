@@ -368,24 +368,29 @@ export function CasesPage() {
             accent: 'text-[#0F6B4A]',
             chip: 'bg-[#ECFDF5] text-[#0F6B4A]',
             selected: false,
-            onClick: () => undefined,
+            onClick: undefined,
           },
         ].map((card) => {
           const Icon = card.icon;
+          const isInteractive = typeof card.onClick === 'function';
           return (
             <SpotlightCard
               key={card.label}
               selected={card.selected}
               onClick={card.onClick}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  card.onClick();
-                }
-              }}
-              className="oitiva-focus cursor-pointer p-4 sm:p-5"
+              role={isInteractive ? 'button' : undefined}
+              tabIndex={isInteractive ? 0 : undefined}
+              onKeyDown={
+                isInteractive
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        card.onClick?.();
+                      }
+                    }
+                  : undefined
+              }
+              className={`p-4 sm:p-5 ${isInteractive ? 'oitiva-focus cursor-pointer' : ''}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5A4D52]">
