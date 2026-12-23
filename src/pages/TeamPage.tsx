@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AnimatedNumber,
   Button,
   Card,
   EmptyState,
@@ -447,7 +448,7 @@ export function TeamPage() {
                 <p
                   className={`mt-2.5 font-mono text-2xl font-bold tabular-nums ${kpi.valueClass}`}
                 >
-                  {kpi.value}
+                  <AnimatedNumber value={kpi.value} />
                 </p>
               </SpotlightCard>
             );

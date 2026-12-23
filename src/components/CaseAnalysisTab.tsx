@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Cpu,
   Download,
@@ -37,6 +40,7 @@ import {
 import { ExportDocxModal } from './ExportDocxModal';
 import {
   AnalysisPanelSkeleton,
+  AnimatedNumber,
   AnimatedTabs,
   Button,
   Card,
@@ -125,6 +129,7 @@ export function CaseAnalysisTab({
   const [busyFindingId, setBusyFindingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isConfigOpen, setIsConfigOpen] = useState(false);
   const runInFlightRef = useRef(false);
 
   const isProcessing =
@@ -459,6 +464,7 @@ export function CaseAnalysisTab({
   }
 
   const result = displayAnalysis?.result ?? null;
+  const showConfigFields = !result || isConfigOpen;
   const verifiedFindingsCount = Object.values(
     displayAnalysis?.findingReviews ?? {},
   ).filter((r) => r.verified).length;
@@ -530,6 +536,22 @@ export function CaseAnalysisTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {result && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsConfigOpen((v) => !v)}
+                rightIcon={
+                  isConfigOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )
+                }
+              >
+                {isConfigOpen ? 'Ocultar teses' : 'Configurar teses'}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -579,60 +601,72 @@ export function CaseAnalysisTab({
           </div>
         )}
 
-        {/* Chips de Teses Jurídicas */}
-        <div className="mt-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-700">
-              Teses Jurídicas para Matriz de Prova
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowAllAreas((v) => !v)}
-              className="cursor-pointer text-[11px] font-semibold text-[#6B1D33] hover:underline"
+        {/* Chips de Teses Jurídicas + Pontos Controvertidos (recolhíveis quando já existe análise) */}
+        <AnimatePresence initial={false}>
+          {showConfigFields && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
             >
-              {showAllAreas
-                ? 'Filtrar pela área do processo'
-                : 'Mostrar todas as áreas'}
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {visibleTheses.map((thesis) => {
-              const selected = selectedThesisKeys.includes(thesis.key);
-              return (
-                <button
-                  key={thesis.key}
-                  type="button"
-                  onClick={() => toggleThesis(thesis.key)}
-                  className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                    selected
-                      ? 'bg-[#6B1D33] text-white shadow-xs'
-                      : 'border border-[#E7DFD3] bg-[#FBF7F0]/60 text-slate-700 hover:bg-[#FBF7F0]'
-                  }`}
-                >
-                  {thesis.title}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+              <div className="mt-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#3F3539]">
+                    Teses Jurídicas para Matriz de Prova
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllAreas((v) => !v)}
+                    className="oitiva-focus cursor-pointer rounded text-[11px] font-semibold text-[#6B1D33] hover:underline"
+                  >
+                    {showAllAreas
+                      ? 'Filtrar pela área do processo'
+                      : 'Mostrar todas as áreas'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {visibleTheses.map((thesis) => {
+                    const selected = selectedThesisKeys.includes(thesis.key);
+                    return (
+                      <button
+                        key={thesis.key}
+                        type="button"
+                        onClick={() => toggleThesis(thesis.key)}
+                        className={`oitiva-focus cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                          selected
+                            ? 'bg-[#6B1D33] text-white shadow-xs'
+                            : 'border border-[#E7DFD3] bg-[#FBF7F0]/60 text-[#3F3539] hover:bg-[#FBF7F0]'
+                        }`}
+                      >
+                        {thesis.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-        {/* Pontos Controvertidos */}
-        <div className="mt-4">
-          <label
-            htmlFor="case-custom-points"
-            className="mb-1 block text-xs font-semibold text-slate-700"
-          >
-            Pontos Controvertidos / Fatos a Conferir (opcional)
-          </label>
-          <textarea
-            id="case-custom-points"
-            rows={2}
-            value={customPoints}
-            onChange={(e) => setCustomPoints(e.target.value)}
-            placeholder="Ex.: Cole os pontos controvertidos da Decisão de Saneamento (Cível) ou fatos específicos que deseja auditar nos depoimentos..."
-            className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-[#FAF8F4] p-3 text-xs text-[#1F191C] placeholder:text-[#968A8E] focus:border-[#B5893D] focus:bg-white focus:outline-none"
-          />
-        </div>
+              {/* Pontos Controvertidos */}
+              <div className="mt-4">
+                <label
+                  htmlFor="case-custom-points"
+                  className="mb-1 block text-xs font-semibold text-[#3F3539]"
+                >
+                  Pontos Controvertidos / Fatos a Conferir (opcional)
+                </label>
+                <textarea
+                  id="case-custom-points"
+                  rows={2}
+                  value={customPoints}
+                  onChange={(e) => setCustomPoints(e.target.value)}
+                  placeholder="Ex.: Cole os pontos controvertidos da Decisão de Saneamento (Cível) ou fatos específicos que deseja auditar nos depoimentos..."
+                  className="oitiva-focus w-full rounded-xl border border-[#DDD5C7] bg-[#FAF8F4] p-3 text-xs text-[#1F191C] placeholder:text-[#968A8E] focus:border-[#B5893D] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {error && (
           <div
@@ -649,8 +683,13 @@ export function CaseAnalysisTab({
               <span>
                 Última execução:{' '}
                 {new Date(displayAnalysis.createdAt).toLocaleString('pt-BR')} ·{' '}
-                <strong>{result.stats.totalAnchoredFindings}</strong> achado(s)
-                ancorado(s) · <strong>{verifiedFindingsCount}</strong>{' '}
+                <strong>
+                  <AnimatedNumber value={result.stats.totalAnchoredFindings} />
+                </strong>{' '}
+                achado(s) ancorado(s) ·{' '}
+                <strong className="text-[#0F6B4A]">
+                  <AnimatedNumber value={verifiedFindingsCount} />
+                </strong>{' '}
                 conferido(s) por humanos
               </span>
               {result.stats.potentialConfessionsCount > 0 && (
@@ -808,11 +847,12 @@ export function CaseAnalysisTab({
                       {item.explanation}
                     </p>
 
-                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {/* Coluna Esquerda: Áudio */}
-                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                    {/* Layout Forensic Diff: Áudio vs. Peça PDF com medalhão central */}
+                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
+                      {/* Coluna Esquerda: Fala no Áudio */}
+                      <div className="rounded-xl border border-[#E5DEC9] border-l-4 border-l-[#6B1D33] bg-[#FAF8F4] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-900">
+                          <span className="text-xs font-bold text-[#1F191C]">
                             {formatSpeakerQuoteLabel(
                               item.videoQuote,
                               caseDetail.area,
@@ -831,7 +871,7 @@ export function CaseAnalysisTab({
                             vídeo)
                           </Link>
                         </div>
-                        <p className="mt-1 font-mono text-[10.5px] text-slate-500">
+                        <p className="mt-1 font-mono text-[10.5px] text-[#5A4D52]">
                           {item.videoQuote.hearingLabel} ·{' '}
                           {
                             EVIDENTIARY_WEIGHT_META[
@@ -839,16 +879,34 @@ export function CaseAnalysisTab({
                             ].label
                           }
                         </p>
-                        <blockquote className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-800">
+                        <blockquote className="font-editorial mt-2.5 rounded-lg border border-[#EFEAE0] bg-white px-3.5 py-2.5 text-[13px] italic leading-relaxed text-[#1F191C]">
                           &ldquo;{item.videoQuote.verbatimQuote}&rdquo;
                         </blockquote>
                         {renderLiteralContext(item.videoQuote)}
                       </div>
 
+                      {/* Divisor central Forensic Diff */}
+                      <div className="flex items-center justify-center py-0.5 md:flex-col md:px-1">
+                        <span
+                          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold shadow-2xs ${
+                            item.isPotentialConfession
+                              ? 'border-[#9F1239]/35 bg-[#FFF1F2] text-[#9F1239]'
+                              : 'border-[#DFC99B] bg-[#FBF5E6] text-[#6B1D33]'
+                          }`}
+                          title={
+                            item.isPotentialConfession
+                              ? 'Possível Confissão Real'
+                              : 'Contradição Direta'
+                          }
+                        >
+                          ≠
+                        </span>
+                      </div>
+
                       {/* Coluna Direita: Peça PDF */}
-                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                      <div className="rounded-xl border border-[#E5DEC9] border-l-4 border-l-[#B5893D] bg-[#FAF8F4] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-900">
+                          <span className="text-xs font-bold text-[#1F191C]">
                             {item.documentTitle}
                           </span>
                           <span
@@ -863,10 +921,10 @@ export function CaseAnalysisTab({
                               : `Pág. ${item.documentPage} (conferir)`}
                           </span>
                         </div>
-                        <p className="mt-1 font-mono text-[10.5px] text-slate-500">
+                        <p className="mt-1 font-mono text-[10.5px] text-[#5A4D52]">
                           {item.docType}
                         </p>
-                        <blockquote className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-700">
+                        <blockquote className="font-editorial mt-2.5 rounded-lg border border-[#EFEAE0] bg-white px-3.5 py-2.5 text-[13px] italic leading-relaxed text-[#3F3539]">
                           &ldquo;{item.documentExcerpt}&rdquo;
                         </blockquote>
                       </div>
@@ -914,47 +972,90 @@ export function CaseAnalysisTab({
                       {item.explanation}
                     </p>
 
-                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {[
-                        { label: 'Declaração A', q: item.statementA },
-                        { label: 'Declaração B', q: item.statementB },
-                      ].map((side) => (
-                        <div
-                          key={side.label}
-                          className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                              {side.label}
-                            </span>
-                            <Link
-                              to={buildJumpUrl(
-                                side.q.meetingId,
-                                side.q.startSeconds,
-                                side.q.segmentIds[0],
-                              )}
-                              className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#6B1D33] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white transition hover:bg-[#531426]"
-                            >
-                              <Play className="h-2.5 w-2.5 fill-current" />
-                              {formatMmSs(side.q.startSeconds)}
-                            </Link>
-                          </div>
-                          <p className="mt-1 text-xs font-bold text-slate-900">
-                            {formatSpeakerQuoteLabel(side.q, caseDetail.area)}
-                          </p>
-                          <p className="font-mono text-[10.5px] text-slate-500">
-                            {side.q.hearingLabel} ·{' '}
-                            {
-                              EVIDENTIARY_WEIGHT_META[side.q.evidentiaryWeight]
-                                .label
-                            }
-                          </p>
-                          <blockquote className="mt-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs italic leading-relaxed text-slate-800">
-                            &ldquo;{side.q.verbatimQuote}&rdquo;
-                          </blockquote>
-                          {renderLiteralContext(side.q)}
+                    {/* Layout Forensic Diff: Declaração A vs. Declaração B */}
+                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
+                      <div className="rounded-xl border border-[#E5DEC9] border-l-4 border-l-[#6B1D33] bg-[#FAF8F4] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-[#6B1D33]">
+                            Declaração A
+                          </span>
+                          <Link
+                            to={buildJumpUrl(
+                              item.statementA.meetingId,
+                              item.statementA.startSeconds,
+                              item.statementA.segmentIds[0],
+                            )}
+                            className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#6B1D33] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white transition hover:bg-[#531426]"
+                          >
+                            <Play className="h-2.5 w-2.5 fill-current" />
+                            {formatMmSs(item.statementA.startSeconds)}
+                          </Link>
                         </div>
-                      ))}
+                        <p className="mt-1 text-xs font-bold text-[#1F191C]">
+                          {formatSpeakerQuoteLabel(
+                            item.statementA,
+                            caseDetail.area,
+                          )}
+                        </p>
+                        <p className="font-mono text-[10.5px] text-[#5A4D52]">
+                          {item.statementA.hearingLabel} ·{' '}
+                          {
+                            EVIDENTIARY_WEIGHT_META[
+                              item.statementA.evidentiaryWeight
+                            ].label
+                          }
+                        </p>
+                        <blockquote className="font-editorial mt-2.5 rounded-lg border border-[#EFEAE0] bg-white px-3.5 py-2.5 text-[13px] italic leading-relaxed text-[#1F191C]">
+                          &ldquo;{item.statementA.verbatimQuote}&rdquo;
+                        </blockquote>
+                        {renderLiteralContext(item.statementA)}
+                      </div>
+
+                      <div className="flex items-center justify-center py-0.5 md:flex-col md:px-1">
+                        <span
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#DFC99B] bg-[#FBF5E6] font-mono text-xs font-bold text-[#6B1D33] shadow-2xs"
+                          title="Contradição entre Depoentes"
+                        >
+                          ≠
+                        </span>
+                      </div>
+
+                      <div className="rounded-xl border border-[#E5DEC9] border-l-4 border-l-[#B5893D] bg-[#FAF8F4] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-[#92400E]">
+                            Declaração B
+                          </span>
+                          <Link
+                            to={buildJumpUrl(
+                              item.statementB.meetingId,
+                              item.statementB.startSeconds,
+                              item.statementB.segmentIds[0],
+                            )}
+                            className="oitiva-focus inline-flex items-center gap-1 rounded-full bg-[#6B1D33] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white transition hover:bg-[#531426]"
+                          >
+                            <Play className="h-2.5 w-2.5 fill-current" />
+                            {formatMmSs(item.statementB.startSeconds)}
+                          </Link>
+                        </div>
+                        <p className="mt-1 text-xs font-bold text-[#1F191C]">
+                          {formatSpeakerQuoteLabel(
+                            item.statementB,
+                            caseDetail.area,
+                          )}
+                        </p>
+                        <p className="font-mono text-[10.5px] text-[#5A4D52]">
+                          {item.statementB.hearingLabel} ·{' '}
+                          {
+                            EVIDENTIARY_WEIGHT_META[
+                              item.statementB.evidentiaryWeight
+                            ].label
+                          }
+                        </p>
+                        <blockquote className="font-editorial mt-2.5 rounded-lg border border-[#EFEAE0] bg-white px-3.5 py-2.5 text-[13px] italic leading-relaxed text-[#1F191C]">
+                          &ldquo;{item.statementB.verbatimQuote}&rdquo;
+                        </blockquote>
+                        {renderLiteralContext(item.statementB)}
+                      </div>
                     </div>
 
                     {renderFindingReviewControls(item.id, item.statementA)}

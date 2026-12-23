@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PlanLimitBanner } from '../components/PlanLimitBanner';
 import {
+  AnimatedNumber,
   AnimatedTabs,
   Button,
   Card,
@@ -53,6 +54,7 @@ import {
   requestUploadUrl,
   uploadVideoToS3,
 } from '../services/api';
+import { resolveMeetingCaseLink } from '../utils/meetingCaseLink';
 import { formatPtBrDateTime } from '../utils/meetingLabels';
 
 type FilterTab = 'ALL' | 'COMPLETED' | 'PROCESSING' | 'FAILED' | 'UNLINKED';
@@ -194,7 +196,8 @@ export function MeetingsListPage() {
 
     fetchCases()
       .then((list) => {
-        if (active) setCases(list);
+        if (!active) return;
+        setCases(list);
       })
       .catch(() => undefined);
 
@@ -239,9 +242,11 @@ export function MeetingsListPage() {
         m.status === 'ANALYZING',
     ).length;
     const failed = meetings.filter((m) => m.status === 'FAILED').length;
-    const linked = meetings.filter((m) => Boolean(m.caseId || m.legalCase)).length;
+    const linked = meetings.filter((m) =>
+      Boolean(resolveMeetingCaseLink(m, casesById)),
+    ).length;
     return { total, completed, processing, failed, linked };
-  }, [meetings]);
+  }, [casesById, meetings]);
 
   const hasActiveFilters = Boolean(
     search.trim() ||
@@ -274,16 +279,14 @@ export function MeetingsListPage() {
         return false;
       }
       if (activeTab === 'FAILED' && m.status !== 'FAILED') return false;
-      if (activeTab === 'UNLINKED' && (m.caseId || m.legalCase)) return false;
+      const linkedCase = resolveMeetingCaseLink(m, casesById);
+      if (activeTab === 'UNLINKED' && linkedCase) return false;
 
       if (selectedCaseId) {
-        const linkedCaseId = m.legalCase?.id ?? m.caseId ?? '';
-        if (linkedCaseId !== selectedCaseId) return false;
+        if ((linkedCase?.id ?? '') !== selectedCaseId) return false;
       }
 
       if (!q) return true;
-      const linkedCase =
-        m.legalCase ?? (m.caseId ? casesById.get(m.caseId) : undefined);
       return (
         m.title.toLowerCase().includes(q) ||
         (m.hearingLabel ?? '').toLowerCase().includes(q) ||
@@ -300,7 +303,14 @@ export function MeetingsListPage() {
       const timeB = new Date(b.createdAt).getTime();
       return sortMode === 'oldest' ? timeA - timeB : timeB - timeA;
     });
-  }, [activeTab, casesById, debouncedSearch, meetings, selectedCaseId, sortMode]);
+  }, [
+    activeTab,
+    casesById,
+    debouncedSearch,
+    meetings,
+    selectedCaseId,
+    sortMode,
+  ]);
 
   const handleLoadMore = async () => {
     if (!nextCursor || isLoadingMore) return;
@@ -572,7 +582,7 @@ export function MeetingsListPage() {
               <p
                 className={`mt-2.5 font-mono text-2xl font-bold tabular-nums ${kpi.valueClass}`}
               >
-                {kpi.value}
+                <AnimatedNumber value={kpi.value} />
               </p>
             </SpotlightCard>
           );
@@ -765,9 +775,7 @@ export function MeetingsListPage() {
           <ul className="divide-y divide-[#EFEAE0]">
             {filteredMeetings.map((item) => {
               const st = mapMeetingBadge(item.status);
-              const linkedCase =
-                item.legalCase ??
-                (item.caseId ? casesById.get(item.caseId) : undefined);
+              const linkedCase = resolveMeetingCaseLink(item, casesById);
               const isAudio = item.mediaType === 'AUDIO';
 
               return (

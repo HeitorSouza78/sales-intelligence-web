@@ -20,6 +20,7 @@ import {
   Video,
 } from 'lucide-react';
 import {
+  AnimatedNumber,
   Button,
   Card,
   CasesListSkeleton,
@@ -397,9 +398,9 @@ export function CasesPage() {
                 </span>
               </div>
               <p
-                className={`mt-2.5 font-mono text-2xl font-bold ${card.accent}`}
+                className={`mt-2.5 font-mono text-2xl font-bold tabular-nums ${card.accent}`}
               >
-                {isLoading ? '—' : card.value}
+                {isLoading ? '—' : <AnimatedNumber value={card.value} />}
               </p>
             </SpotlightCard>
           );

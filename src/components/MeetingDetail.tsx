@@ -58,6 +58,7 @@ import {
   DetailPageSkeleton,
   EmptyState,
   ErrorState,
+  LiveWaveform,
   Modal,
   StatusBadge,
   type OitivaBadgeStatus,
@@ -171,6 +172,8 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
   );
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState(0);
+  const [isMediaPlaying, setIsMediaPlaying] = useState(false);
   const [status, setStatus] = useState<MeetingStatus>('PENDING');
   const [notes, setNotes] = useState<string | null>(null);
   const [transcriptSegments, setTranscriptSegments] = useState<
@@ -457,6 +460,9 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
 
   const handleVideoLoadedMetadata = () => {
     mediaRefreshAttemptsRef.current = 0;
+    if (mediaRef.current && Number.isFinite(mediaRef.current.duration)) {
+      setMediaDuration(mediaRef.current.duration);
+    }
     if (pendingSeekRef.current !== null && mediaRef.current) {
       const target = pendingSeekRef.current;
       pendingSeekRef.current = null;
@@ -780,117 +786,184 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
         </div>
       )}
 
-      <main aria-label="Detalhes e linha do tempo da audiência" className="space-y-6">
-        {/* Grade Principal: Player Sincronizado + Timeline Real de Processamento */}
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          {/* Player Sincronizado (Áudio-First ou Vídeo MP4) */}
-          <section
-            aria-label={
-              mediaType === 'AUDIO'
-                ? 'Reprodutor de áudio da audiência'
-                : 'Reprodutor de vídeo da audiência'
-            }
-            className="min-w-0 xl:col-span-7"
-          >
-            <Card padding="none" className="overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEAE0] px-5 py-3.5">
-                <div className="flex items-center gap-2">
-                  {mediaType === 'AUDIO' ? (
-                    <Mic
-                      className="h-4 w-4 text-[#6B1D33]"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Video
-                      className="h-4 w-4 text-[#6B1D33]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <h2 className="text-sm font-semibold text-[#1F191C]">
-                    {mediaType === 'AUDIO'
-                      ? 'Player de Áudio Sincronizado'
-                      : 'Gravação da Audiência'}
-                  </h2>
-                  {meetingSource && (
-                    <span className="rounded-full border border-[#E5DEC9] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-semibold text-[#5A4D52]">
-                      {meetingSource === 'WHATSAPP_AUDIO'
-                        ? 'Áudio WhatsApp'
-                        : meetingSource === 'PHONE_CALL_AUDIO'
-                          ? 'Entrevista / Ligação'
-                          : meetingSource === 'AUDIO_UPLOAD'
-                            ? 'Áudio Oficial'
-                            : meetingSource === 'MANUAL_UPLOAD'
-                              ? 'Vídeo MP4'
-                              : meetingSource}
+      <main aria-label="Detalhes e linha do tempo da audiência" className="space-y-5">
+        {/* Stepper Horizontal Forense Compacto (1 faixa no desktop / pílula recolhida no mobile) */}
+        <ForensicProcessingTimeline
+          steps={timelineSteps}
+          isSocketConnected={isConnected}
+          isPollingActive={meetingProcessing || isCaseAnalysisRunning}
+          legalCaseId={legalCase?.id ?? null}
+          canReprocess={!mediaPurgedAt}
+          isReprocessing={isReprocessing}
+          onReprocess={() => void handleReprocess()}
+          onOpenExportDocx={
+            legalCase ? () => setIsExportModalOpen(true) : undefined
+          }
+          onJumpToSpeakers={
+            speakerSamples.length > 0
+              ? () =>
+                  speakersSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  })
+              : undefined
+          }
+        />
+
+        {/* Bancada Split-Pane (Coluna Esquerda Sticky: Player + Depoentes | Coluna Direita: Transcrição + Resumo) */}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
+          {/* Coluna Esquerda Sticky */}
+          <div className="min-w-0 space-y-5 xl:sticky xl:top-6 xl:col-span-5">
+            {/* Player Sincronizado (Áudio-First ou Vídeo MP4) */}
+            <section
+              aria-label={
+                mediaType === 'AUDIO'
+                  ? 'Reprodutor de áudio da audiência'
+                  : 'Reprodutor de vídeo da audiência'
+              }
+            >
+              <Card padding="none" className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEAE0] px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    {mediaType === 'AUDIO' ? (
+                      <Mic
+                        className="h-4 w-4 text-[#6B1D33]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Video
+                        className="h-4 w-4 text-[#6B1D33]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <h2 className="text-sm font-semibold text-[#1F191C]">
+                      {mediaType === 'AUDIO'
+                        ? 'Player Sincronizado'
+                        : 'Gravação da Audiência'}
+                    </h2>
+                    {meetingSource && (
+                      <span className="rounded-full border border-[#E5DEC9] bg-[#F7F4EE] px-2 py-0.5 text-[10px] font-semibold text-[#5A4D52]">
+                        {meetingSource === 'WHATSAPP_AUDIO'
+                          ? 'WhatsApp'
+                          : meetingSource === 'PHONE_CALL_AUDIO'
+                            ? 'Entrevista'
+                            : meetingSource === 'AUDIO_UPLOAD'
+                              ? 'Áudio Oficial'
+                              : meetingSource === 'MANUAL_UPLOAD'
+                                ? 'Vídeo MP4'
+                                : meetingSource}
+                      </span>
+                    )}
+                  </div>
+
+                  {!mediaPurgedAt && mediaType === 'AUDIO' ? (
+                    <div className="flex items-center gap-1">
+                      {[1, 1.25, 1.5, 2].map((rate) => (
+                        <button
+                          key={rate}
+                          type="button"
+                          onClick={() => handlePlaybackRateChange(rate)}
+                          className={`oitiva-focus cursor-pointer rounded-lg px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                            playbackRate === rate
+                              ? 'bg-[#6B1D33] text-white'
+                              : 'border border-[#E5DEC9] bg-white text-[#5A4D52] hover:bg-[#FAF8F4]'
+                          }`}
+                        >
+                          {rate}x
+                        </button>
+                      ))}
+                    </div>
+                  ) : !mediaPurgedAt ? (
+                    <span className="text-[11px] text-[#786B70]">
+                      Streaming seguro
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
-                {!mediaPurgedAt && mediaType === 'AUDIO' ? (
-                  <div className="flex items-center gap-1">
-                    {[1, 1.25, 1.5, 2].map((rate) => (
-                      <button
-                        key={rate}
-                        type="button"
-                        onClick={() => handlePlaybackRateChange(rate)}
-                        className={`oitiva-focus cursor-pointer rounded-lg px-2 py-1 font-mono text-[11px] font-semibold transition ${
-                          playbackRate === rate
-                            ? 'bg-[#6B1D33] text-white'
-                            : 'border border-[#E5DEC9] bg-white text-[#5A4D52] hover:bg-[#FAF8F4]'
-                        }`}
-                      >
-                        {rate}x
-                      </button>
-                    ))}
+                {mediaPurgedAt ? (
+                  <div className="bg-[#FAF8F4] p-4">
+                    <div className="flex items-start gap-2.5 rounded-xl border border-[#DFC99B] bg-white p-3.5">
+                      <ShieldAlert
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#92400E]"
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-[#1F191C]">
+                          Mídia excluída por retenção efêmera; transcrição
+                          preservada.
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#5A4D52]">
+                          Expurgada em {formatPtBrDateTime(mediaPurgedAt)}
+                          {mediaPurgedReason ? ` · ${mediaPurgedReason}` : ''}.
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                ) : !mediaPurgedAt ? (
-                  <span className="text-xs text-[#786B70]">
-                    Streaming seguro (URL assinada temporária)
-                  </span>
-                ) : null}
-              </div>
+                ) : mediaType === 'AUDIO' ? (
+                  <div className="bg-[#FAF8F4] p-4">
+                    <div className="space-y-3 rounded-xl border border-[#E5DEC9] bg-white p-4 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#5A4D52]">
+                        <span className="font-medium text-[#1F191C]">
+                          Clique na onda ou em ▶ MM:SS para saltar
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-[#6B1D33]">
+                          {Math.floor(currentTime / 60)
+                            .toString()
+                            .padStart(2, '0')}
+                          :
+                          {Math.floor(currentTime % 60)
+                            .toString()
+                            .padStart(2, '0')}
+                        </span>
+                      </div>
 
-              {mediaPurgedAt ? (
-                <div className="bg-[#FFFBEB]/60 p-6">
-                  <div className="flex items-start gap-3 rounded-2xl border border-[#DFC99B] bg-white p-5">
-                    <ShieldAlert
-                      className="mt-0.5 h-5 w-5 shrink-0 text-[#92400E]"
-                      aria-hidden="true"
-                    />
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold text-[#1F191C]">
-                        Mídia excluída conforme política de retenção efêmera do
-                        processo; transcrição preservada.
-                      </p>
-                      <p className="text-xs text-[#5A4D52]">
-                        Expurgada em {formatPtBrDateTime(mediaPurgedAt)}
-                        {mediaPurgedReason ? ` · ${mediaPurgedReason}` : ''}. A
-                        transcrição sincronizada abaixo permanece íntegra para
-                        consulta e conferência.
-                      </p>
+                      {videoUrl && mediaDuration > 0 && (
+                        <LiveWaveform
+                          variant="light"
+                          isPlaying={isMediaPlaying}
+                          progress={Math.min(1, currentTime / mediaDuration)}
+                          onSeek={(ratio) => {
+                            if (mediaRef.current && mediaDuration > 0) {
+                              const nextSec = ratio * mediaDuration;
+                              mediaRef.current.currentTime = nextSec;
+                              setCurrentTime(nextSec);
+                            }
+                          }}
+                          ariaLabel="Linha de onda sincronizada do áudio"
+                        />
+                      )}
+
+                      {videoUrl ? (
+                        <audio
+                          ref={(el) => {
+                            mediaRef.current = el;
+                          }}
+                          controls
+                          preload="metadata"
+                          src={videoUrl}
+                          onLoadedMetadata={handleVideoLoadedMetadata}
+                          onPlay={() => setIsMediaPlaying(true)}
+                          onPause={() => setIsMediaPlaying(false)}
+                          onEnded={() => setIsMediaPlaying(false)}
+                          onError={handleMediaPlaybackError}
+                          onTimeUpdate={(e) =>
+                            handleMediaTimeUpdate(e.currentTarget.currentTime)
+                          }
+                          className="w-full"
+                        >
+                          Seu navegador não suporta a reprodução de áudio.
+                        </audio>
+                      ) : (
+                        <p className="py-3 text-center text-xs text-[#5A4D52]">
+                          Áudio indisponível para reprodução nesta audiência.
+                        </p>
+                      )}
                     </div>
                   </div>
-                </div>
-              ) : mediaType === 'AUDIO' ? (
-                <div className="bg-[#FAF8F4] p-5 sm:p-6">
-                  <div className="rounded-2xl border border-[#E5DEC9] bg-white p-4 shadow-2xs sm:p-5">
-                    <div className="mb-3 flex items-center justify-between gap-2 text-xs text-[#5A4D52]">
-                      <span className="font-medium text-[#1F191C]">
-                        Clique em qualquer pílula ▶ MM:SS para saltar direto ao
-                        trecho
-                      </span>
-                      <span className="font-mono text-[11px] font-semibold text-[#6B1D33]">
-                        {Math.floor(currentTime / 60)
-                          .toString()
-                          .padStart(2, '0')}
-                        :
-                        {Math.floor(currentTime % 60)
-                          .toString()
-                          .padStart(2, '0')}
-                      </span>
-                    </div>
+                ) : (
+                  <div className="bg-[#1B090F]">
                     {videoUrl ? (
-                      <audio
+                      <video
                         ref={(el) => {
                           mediaRef.current = el;
                         }}
@@ -898,199 +971,157 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
                         preload="metadata"
                         src={videoUrl}
                         onLoadedMetadata={handleVideoLoadedMetadata}
+                        onPlay={() => setIsMediaPlaying(true)}
+                        onPause={() => setIsMediaPlaying(false)}
+                        onEnded={() => setIsMediaPlaying(false)}
                         onError={handleMediaPlaybackError}
                         onTimeUpdate={(e) =>
                           handleMediaTimeUpdate(e.currentTarget.currentTime)
                         }
-                        className="w-full"
+                        className="aspect-video w-full"
                       >
-                        Seu navegador não suporta a reprodução de áudio.
-                      </audio>
+                        Seu navegador não suporta a reprodução de vídeo.
+                      </video>
                     ) : (
-                      <p className="py-4 text-center text-sm text-[#5A4D52]">
-                        Áudio indisponível para reprodução nesta audiência.
-                      </p>
+                      <div className="flex aspect-video w-full items-center justify-center text-xs text-[#D6C3C9]">
+                        Vídeo indisponível para reprodução nesta audiência.
+                      </div>
                     )}
                   </div>
+                )}
+              </Card>
+            </section>
+
+            {/* Painel de Identificação de Depoentes (recolhível quando X/X identificados) */}
+            {speakerSamples.length > 0 && (
+              <div ref={speakersSectionRef}>
+                <SpeakerLabelingPanel
+                  key={speakerSamples.map((s) => s.speakerKey).join('|')}
+                  meetingId={meetingId}
+                  speakerSamples={speakerSamples}
+                  caseArea={legalCase?.area ?? null}
+                  mediaPurgedAt={mediaPurgedAt}
+                  hasMediaUrl={Boolean(videoUrl)}
+                  activeSampleSpeakerKey={activeSampleSpeakerKey}
+                  onPlaySample={handlePlaySpeakerSample}
+                  onStopSample={handleStopSpeakerSample}
+                  onSaved={(res) => {
+                    setSpeakerLabels(res.speakerLabels);
+                    setSpeakerSamples(res.speakerSamples);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Coluna Direita: Transcrição Forense + Resumo */}
+          <div className="min-w-0 space-y-5 xl:col-span-7">
+            {transcriptSegments && transcriptSegments.length > 0 ? (
+              <ForensicTranscriptPanel
+                meetingId={meetingId}
+                segments={transcriptSegments}
+                speakerLabels={speakerLabels}
+                caseArea={legalCase?.area ?? null}
+                currentTime={currentTime}
+                highlightedSegmentId={initialSegmentParam}
+                transcriptEditsCount={transcriptEditsCount}
+                humanReviewedSegmentsCount={humanReviewedSegmentsCount}
+                onSeek={seekTo}
+                onSegmentUpdated={({
+                  segment,
+                  transcriptEditsCount: nextEdits,
+                  humanReviewedSegmentsCount: nextReviewed,
+                }) => {
+                  setTranscriptSegments((prev) =>
+                    prev
+                      ? prev.map((item, idx) => {
+                          const itemId =
+                            item.id ||
+                            item.segmentId ||
+                            `S${String(idx + 1).padStart(3, '0')}`;
+                          return itemId === segment.id ? segment : item;
+                        })
+                      : prev,
+                  );
+                  setTranscriptEditsCount(nextEdits);
+                  setHumanReviewedSegmentsCount(nextReviewed);
+                }}
+              />
+            ) : (
+              <Card padding="md">
+                <div className="mb-3 flex items-center gap-2">
+                  <MessageSquareText
+                    className="h-5 w-5 text-[#6B1D33]"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
+                    Transcrição Sincronizada
+                  </h2>
                 </div>
-              ) : (
-                <div className="bg-[#1B090F]">
-                  {videoUrl ? (
-                    <video
-                      ref={(el) => {
-                        mediaRef.current = el;
-                      }}
-                      controls
-                      preload="metadata"
-                      src={videoUrl}
-                      onLoadedMetadata={handleVideoLoadedMetadata}
-                      onError={handleMediaPlaybackError}
-                      onTimeUpdate={(e) =>
-                        handleMediaTimeUpdate(e.currentTarget.currentTime)
-                      }
-                      className="aspect-video w-full"
-                    >
-                      Seu navegador não suporta a reprodução de vídeo.
-                    </video>
-                  ) : (
-                    <div className="flex aspect-video w-full items-center justify-center text-sm text-[#D6C3C9]">
-                      Vídeo indisponível para reprodução nesta audiência.
+                <EmptyState
+                  icon={<MessageSquareText className="h-5 w-5" />}
+                  title={
+                    !isCompleted
+                      ? 'Aguardando transcrição do servidor'
+                      : 'Transcrição sincronizada indisponível'
+                  }
+                  description={
+                    !isCompleted
+                      ? 'A transcrição com diarização e carimbos de tempo aparecerá aqui automaticamente assim que o pipeline concluir.'
+                      : 'Esta gravação não possui segmentos sincronizados disponíveis.'
+                  }
+                />
+              </Card>
+            )}
+
+            {/* Resumo Objetivo da Audiência & Palavras-chave */}
+            <Card padding="md">
+              <div className="mb-4 flex items-center gap-2">
+                <FileText
+                  className="h-5 w-5 text-[#6B1D33]"
+                  aria-hidden="true"
+                />
+                <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
+                  Resumo Objetivo da Audiência &amp; Temas Jurídicos
+                </h2>
+              </div>
+
+              {!isCompleted ? (
+                <p className="text-sm text-[#5A4D52]">
+                  Aguardando conclusão da transcrição para geração do resumo
+                  objetivo...
+                </p>
+              ) : summary ? (
+                <div className="space-y-4">
+                  <p className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4 text-sm leading-relaxed text-[#1F191C]">
+                    {summary}
+                  </p>
+
+                  {keywords.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#5A4D52]">
+                        <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                        Temas identificados:
+                      </span>
+                      {keywords.map((keyword, index) => (
+                        <span
+                          key={`${keyword}-${index}`}
+                          className="inline-flex items-center rounded-full bg-[#FBF6EB] px-3 py-1 text-xs font-medium text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]"
+                        >
+                          {keyword}
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
+              ) : (
+                <p className="text-sm text-[#5A4D52]">
+                  Nenhum resumo disponível para esta audiência.
+                </p>
               )}
             </Card>
-          </section>
-
-          {/* Timeline Real de Processamento Forense */}
-          <aside className="min-w-0 xl:col-span-5">
-            <ForensicProcessingTimeline
-              steps={timelineSteps}
-              isSocketConnected={isConnected}
-              isPollingActive={meetingProcessing || isCaseAnalysisRunning}
-              legalCaseId={legalCase?.id ?? null}
-              canReprocess={!mediaPurgedAt}
-              isReprocessing={isReprocessing}
-              onReprocess={() => void handleReprocess()}
-              onOpenExportDocx={
-                legalCase ? () => setIsExportModalOpen(true) : undefined
-              }
-              onJumpToSpeakers={
-                speakerSamples.length > 0
-                  ? () =>
-                      speakersSectionRef.current?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start',
-                      })
-                  : undefined
-              }
-            />
-          </aside>
+          </div>
         </div>
-
-        {/* Painel de Identificação Rápida de Depoentes (Amostra 5s + Peso Probatório) */}
-        {speakerSamples.length > 0 && (
-          <div ref={speakersSectionRef}>
-            <SpeakerLabelingPanel
-              key={speakerSamples.map((s) => s.speakerKey).join('|')}
-              meetingId={meetingId}
-              speakerSamples={speakerSamples}
-              caseArea={legalCase?.area ?? null}
-              mediaPurgedAt={mediaPurgedAt}
-              hasMediaUrl={Boolean(videoUrl)}
-              activeSampleSpeakerKey={activeSampleSpeakerKey}
-              onPlaySample={handlePlaySpeakerSample}
-              onStopSample={handleStopSpeakerSample}
-              onSaved={(res) => {
-                setSpeakerLabels(res.speakerLabels);
-                setSpeakerSamples(res.speakerSamples);
-              }}
-            />
-          </div>
-        )}
-
-        {/* Transcrição Interativa Jurídica com Edição Inline e Conferência Humana */}
-        {transcriptSegments && transcriptSegments.length > 0 ? (
-          <ForensicTranscriptPanel
-            meetingId={meetingId}
-            segments={transcriptSegments}
-            speakerLabels={speakerLabels}
-            caseArea={legalCase?.area ?? null}
-            currentTime={currentTime}
-            highlightedSegmentId={initialSegmentParam}
-            transcriptEditsCount={transcriptEditsCount}
-            humanReviewedSegmentsCount={humanReviewedSegmentsCount}
-            onSeek={seekTo}
-            onSegmentUpdated={({
-              segment,
-              transcriptEditsCount: nextEdits,
-              humanReviewedSegmentsCount: nextReviewed,
-            }) => {
-              setTranscriptSegments((prev) =>
-                prev
-                  ? prev.map((item, idx) => {
-                      const itemId =
-                        item.id ||
-                        item.segmentId ||
-                        `S${String(idx + 1).padStart(3, '0')}`;
-                      return itemId === segment.id ? segment : item;
-                    })
-                  : prev,
-              );
-              setTranscriptEditsCount(nextEdits);
-              setHumanReviewedSegmentsCount(nextReviewed);
-            }}
-          />
-        ) : (
-          <Card padding="md">
-            <div className="mb-3 flex items-center gap-2">
-              <MessageSquareText
-                className="h-5 w-5 text-[#6B1D33]"
-                aria-hidden="true"
-              />
-              <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
-                Transcrição Sincronizada
-              </h2>
-            </div>
-            <EmptyState
-              icon={<MessageSquareText className="h-5 w-5" />}
-              title={
-                !isCompleted
-                  ? 'Aguardando transcrição do servidor'
-                  : 'Transcrição sincronizada indisponível'
-              }
-              description={
-                !isCompleted
-                  ? 'A transcrição com diarização e carimbos de tempo aparecerá aqui automaticamente assim que o pipeline concluir.'
-                  : 'Esta gravação não possui segmentos sincronizados disponíveis.'
-              }
-            />
-          </Card>
-        )}
-
-        {/* Resumo Objetivo da Audiência & Palavras-chave */}
-        <Card padding="md">
-          <div className="mb-4 flex items-center gap-2">
-            <FileText className="h-5 w-5 text-[#6B1D33]" aria-hidden="true" />
-            <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
-              Resumo Objetivo da Audiência &amp; Temas Jurídicos
-            </h2>
-          </div>
-
-          {!isCompleted ? (
-            <p className="text-sm text-[#5A4D52]">
-              Aguardando conclusão da transcrição para geração do resumo
-              objetivo...
-            </p>
-          ) : summary ? (
-            <div className="space-y-4">
-              <p className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4 text-sm leading-relaxed text-[#1F191C]">
-                {summary}
-              </p>
-
-              {keywords.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#5A4D52]">
-                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                    Temas identificados:
-                  </span>
-                  {keywords.map((keyword, index) => (
-                    <span
-                      key={`${keyword}-${index}`}
-                      className="inline-flex items-center rounded-full bg-[#FBF6EB] px-3 py-1 text-xs font-medium text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]"
-                    >
-                      {keyword}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-[#5A4D52]">
-              Nenhum resumo disponível para esta audiência.
-            </p>
-          )}
-        </Card>
       </main>
 
       {/* Modal de Exportação Forense Word (.docx) — Operação Independente */}

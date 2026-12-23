@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Pause,
   Play,
@@ -90,11 +92,16 @@ export function SpeakerLabelingPanel({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const totalSpeakers = speakerSamples.length;
+  const initiallyAllLabeled =
+    totalSpeakers > 0 &&
+    speakerSamples.every((s) => Boolean(s.label?.role));
+  const [isCollapsed, setIsCollapsed] = useState(initiallyAllLabeled);
+
   if (speakerSamples.length === 0) {
     return null;
   }
 
-  const totalSpeakers = speakerSamples.length;
   const identifiedCount = speakerSamples.filter((s) =>
     Boolean(drafts[s.speakerKey]?.role),
   ).length;
@@ -171,7 +178,7 @@ export function SpeakerLabelingPanel({
           <div className="flex flex-wrap items-center gap-2">
             <Users className="h-5 w-5 text-[#6B1D33]" aria-hidden="true" />
             <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
-              Identificação Rápida de Depoentes
+              Identificação de Depoentes
             </h2>
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ring-1 ring-inset ${
@@ -180,30 +187,57 @@ export function SpeakerLabelingPanel({
                   : 'bg-[#FFFBEB] text-[#92400E] ring-[#B5893D]/40'
               }`}
             >
-              {identifiedCount} de {totalSpeakers} depoentes identificados
+              {identifiedCount}/{totalSpeakers} identificados
             </span>
           </div>
-          <p className="mt-1 text-xs text-[#5A4D52]">
-            Ouça uma amostra automática de ~5s por voz detectada e defina o
-            papel jurídico. O peso probatório é calculado automaticamente no
-            servidor.
-          </p>
+          {!isCollapsed && (
+            <p className="mt-1 text-xs text-[#5A4D52]">
+              Ouça uma amostra de ~5s por voz e defina o papel jurídico. O peso
+              probatório é calculado automaticamente no servidor.
+            </p>
+          )}
         </div>
 
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => void handleSave()}
-          className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isSaving ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCollapsed((v) => !v)}
+            aria-expanded={!isCollapsed}
+            className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold text-[#5A4D52] transition hover:border-[#B5893D] hover:text-[#1F191C]"
+          >
+            {isCollapsed ? (
+              <>
+                Expandir
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                Recolher
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </>
+            )}
+          </button>
+
+          {!isCollapsed && (
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => void handleSave()}
+              className="oitiva-focus oitiva-press inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#521426] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isSaving ? 'Salvando...' : 'Salvar Depoentes'}
+            </button>
           )}
-          {isSaving ? 'Salvando...' : 'Salvar Depoentes'}
-        </button>
+        </div>
       </div>
+
+      {!isCollapsed && (
+        <>
 
       {feedback && (
         <div
@@ -224,7 +258,7 @@ export function SpeakerLabelingPanel({
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3.5">
         {speakerSamples.map((sample) => {
           const draft = drafts[sample.speakerKey] ?? {
             role: '',
@@ -418,6 +452,8 @@ export function SpeakerLabelingPanel({
           );
         })}
       </div>
+        </>
+      )}
     </section>
   );
 }

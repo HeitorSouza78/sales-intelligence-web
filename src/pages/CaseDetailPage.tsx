@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -8,10 +8,13 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Edit3,
+  Eye,
   FileText,
   History,
   Lock,
   Mic,
+  Play,
   Scale,
   Shield,
   Sparkles,
@@ -59,6 +62,7 @@ import {
   ErrorState,
   FieldLabel,
   Input,
+  InteractiveDropzone,
   Modal,
   Select,
   StatusBadge,
@@ -67,6 +71,94 @@ import {
 import { setDynamicBreadcrumbLabel } from '../services/breadcrumbContext';
 
 type DossierTab = 'HEARINGS' | 'DOCUMENTS' | 'ANALYSIS' | 'SECURITY';
+type AuditFilterMode = 'ALL' | 'ACTIONS' | 'VIEWS';
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  VIEW_CASE: 'Visualizou o dossiê',
+  PLAY_MEDIA: 'Reproduziu mídia da audiência',
+  LABEL_SPEAKERS: 'Rotulou depoentes',
+  EDIT_TRANSCRIPT: 'Editou trecho da transcrição',
+  VERIFY_SEGMENT: 'Conferiu fala no áudio',
+  RUN_CROSS_ANALYSIS: 'Executou Análise Probatória',
+  VERIFY_FINDING: 'Conferiu achado probatório',
+  EXPORT_DOCX: 'Exportou Caderno (.docx)',
+  PURGE_MEDIA: 'Expurgou mídia (retenção efêmera)',
+  UPDATE_CASE: 'Atualizou configurações do processo',
+  ADD_MEMBER: 'Autorizou membro no processo',
+  REMOVE_MEMBER: 'Revogou acesso de membro',
+  UPLOAD_DOCUMENT: 'Anexou peça processual (PDF)',
+  DELETE_DOCUMENT: 'Removeu peça processual (PDF)',
+  CREATE_CASE: 'Criou o dossiê do processo',
+};
+
+const AUDIT_RESOURCE_LABELS: Record<string, string> = {
+  LEGAL_CASE: 'Dossiê',
+  CASE_DOCUMENT: 'Peça PDF',
+  MEETING: 'Audiência',
+  CASE_ANALYSIS: 'Análise Probatória',
+  CASE_MEMBER: 'Permissão de Membro',
+};
+
+function formatAuditAction(action: string): string {
+  return (
+    AUDIT_ACTION_LABELS[action] ??
+    action
+      .toLowerCase()
+      .replace(/_/g, ' ')
+      .replace(/^\w/, (c) => c.toUpperCase())
+  );
+}
+
+function formatAuditResource(resourceType: string): string {
+  return AUDIT_RESOURCE_LABELS[resourceType] ?? resourceType;
+}
+
+function formatAuditIp(ip?: string | null): string {
+  if (!ip) return '—';
+  const trimmed = ip.trim();
+  if (
+    trimmed === '::1' ||
+    trimmed === '127.0.0.1' ||
+    trimmed === '::ffff:127.0.0.1'
+  ) {
+    return `Acesso local (${trimmed})`;
+  }
+  return trimmed;
+}
+
+interface GroupedAuditRow {
+  key: string;
+  primary: CaseAuditLogItem;
+  items: CaseAuditLogItem[];
+  isViewGroup: boolean;
+}
+
+function groupAuditLogs(logs: CaseAuditLogItem[]): GroupedAuditRow[] {
+  const result: GroupedAuditRow[] = [];
+  for (const log of logs) {
+    const last = result[result.length - 1];
+    const sameUser =
+      (last?.primary.user?.id ?? last?.primary.user?.name ?? '') ===
+      (log.user?.id ?? log.user?.name ?? '');
+    if (
+      last &&
+      log.action === 'VIEW_CASE' &&
+      last.primary.action === 'VIEW_CASE' &&
+      sameUser
+    ) {
+      last.items.push(log);
+      last.isViewGroup = true;
+    } else {
+      result.push({
+        key: log.id,
+        primary: log,
+        items: [log],
+        isViewGroup: false,
+      });
+    }
+  }
+  return result;
+}
 
 function mapMeetingStatus(status: string): {
   badge: OitivaBadgeStatus;
@@ -162,8 +254,12 @@ export function CaseDetailPage() {
     {},
   );
 
-  // Segurança & Auditoria (Aba 3)
+  // Segurança & Auditoria (Aba 4)
   const [auditLogs, setAuditLogs] = useState<CaseAuditLogItem[]>([]);
+  const [auditFilter, setAuditFilter] = useState<AuditFilterMode>('ALL');
+  const [expandedAuditGroups, setExpandedAuditGroups] = useState<
+    Record<string, boolean>
+  >({});
   const [orgMembers, setOrgMembers] = useState<OrganizationMemberItem[]>([]);
   const [newMemberUserId, setNewMemberUserId] = useState('');
   const [newMemberRole, setNewMemberRole] =
@@ -525,6 +621,15 @@ export function CaseDetailPage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const groupedAuditRows = useMemo(() => {
+    const filtered = auditLogs.filter((log) => {
+      if (auditFilter === 'VIEWS') return log.action === 'VIEW_CASE';
+      if (auditFilter === 'ACTIONS') return log.action !== 'VIEW_CASE';
+      return true;
+    });
+    return groupAuditLogs(filtered);
+  }, [auditFilter, auditLogs]);
+
   if (isLoading) {
     return <DetailPageSkeleton label="Carregando dossiê do processo" />;
   }
@@ -835,8 +940,20 @@ export function CaseDetailPage() {
                     to={`/meetings/${m.id}`}
                     className="oitiva-focus group flex flex-col gap-3 rounded-2xl border border-[#E5DEC9] bg-white p-4 shadow-xs transition hover:border-[#B5893D]/60 hover:bg-[#FDFBF7] sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-2">
+                      {/* Linha 1: Título + Status Principal */}
                       <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-[#1F191C] transition-colors group-hover:text-[#6B1D33]">
+                          {m.hearingLabel || m.title}
+                        </p>
+                        <StatusBadge
+                          status={statusMeta.badge}
+                          label={statusMeta.label}
+                        />
+                      </div>
+
+                      {/* Linha 2: Metadados em chips com flex-wrap sem truncamento */}
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center gap-1 rounded-md border border-[#E5DEC9] bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#3F3539]">
                           {m.mediaType === 'AUDIO' ? (
                             <Mic className="h-3 w-3" aria-hidden="true" />
@@ -845,19 +962,10 @@ export function CaseDetailPage() {
                           )}
                           {m.mediaType === 'AUDIO' ? 'Áudio' : 'Vídeo MP4'}
                         </span>
-                        <StatusBadge
-                          status={statusMeta.badge}
-                          label={statusMeta.label}
-                        />
-                        {m.mediaPurgedAt && (
-                          <span className="rounded-full bg-[#FBF5E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#7C5818] ring-1 ring-[#B5893D]/35">
-                            Mídia removida — transcrição preservada
-                          </span>
-                        )}
                         {m.speakerProgress &&
                           m.speakerProgress.totalSpeakers > 0 && (
                             <span
-                              className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
+                              className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ring-1 ring-inset ${
                                 m.speakerProgress.labeledSpeakers ===
                                 m.speakerProgress.totalSpeakers
                                   ? 'bg-[#ECFDF5] text-[#0F6B4A] ring-[#0F6B4A]/25'
@@ -874,13 +982,15 @@ export function CaseDetailPage() {
                             label={`${m.humanReviewedSegmentsCount} trecho(s) conferido(s)`}
                           />
                         )}
+                        {m.mediaPurgedAt && (
+                          <span className="rounded-full bg-[#FBF5E6] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#7C5818] ring-1 ring-[#B5893D]/35">
+                            Mídia removida — transcrição preservada
+                          </span>
+                        )}
+                        <span className="font-mono text-[10.5px] text-[#786B70]">
+                          · {new Date(m.createdAt).toLocaleString('pt-BR')}
+                        </span>
                       </div>
-                      <p className="mt-1.5 text-sm font-bold text-[#1F191C] transition-colors group-hover:text-[#6B1D33]">
-                        {m.hearingLabel || m.title}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#786B70]">
-                        {new Date(m.createdAt).toLocaleString('pt-BR')}
-                      </p>
                     </div>
                     <span className="inline-flex shrink-0 items-center self-start rounded-xl border border-[#DFC99B] bg-[#FBF6EB] px-3 py-1.5 text-xs font-semibold text-[#6B1D33] transition group-hover:bg-[#6B1D33] group-hover:text-white sm:self-center">
                       Rotular &amp; Revisar →
@@ -907,53 +1017,64 @@ export function CaseDetailPage() {
                 confrontar com a prova oral.
               </p>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                <div>
-                  <FieldLabel htmlFor="case-doc-type">Tipo de Peça</FieldLabel>
-                  <Select
-                    id="case-doc-type"
-                    value={docType}
-                    onChange={(e) =>
-                      setDocType(e.target.value as CaseDocumentType)
-                    }
-                    className="mt-1"
-                  >
-                    {Object.entries(DOC_TYPE_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                        {k === 'DECISAO_SANEAMENTO' &&
-                        caseDetail.area === 'CIVEL'
-                          ? ' (Destaque Cível)'
-                          : ''}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
+              <div className="mt-4 space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel htmlFor="case-doc-type">Tipo de Peça</FieldLabel>
+                    <Select
+                      id="case-doc-type"
+                      value={docType}
+                      onChange={(e) =>
+                        setDocType(e.target.value as CaseDocumentType)
+                      }
+                      className="mt-1"
+                    >
+                      {Object.entries(DOC_TYPE_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                          {k === 'DECISAO_SANEAMENTO' &&
+                          caseDetail.area === 'CIVEL'
+                            ? ' (Destaque Cível)'
+                            : ''}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
 
-                <div>
-                  <FieldLabel htmlFor="case-doc-title">
-                    Título da Peça (opcional)
-                  </FieldLabel>
-                  <Input
-                    id="case-doc-title"
-                    value={docTitle}
-                    onChange={(e) => setDocTitle(e.target.value)}
-                    placeholder="Ex.: Petição Inicial — Horas Extras"
-                    className="mt-1"
-                  />
+                  <div>
+                    <FieldLabel htmlFor="case-doc-title">
+                      Título da Peça (opcional)
+                    </FieldLabel>
+                    <Input
+                      id="case-doc-title"
+                      value={docTitle}
+                      onChange={(e) => setDocTitle(e.target.value)}
+                      placeholder="Ex.: Petição Inicial — Horas Extras"
+                      className="mt-1"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <FieldLabel htmlFor="case-doc-file" required>
-                    Arquivo PDF
+                    Arquivo PDF da Peça Processual
                   </FieldLabel>
-                  <input
-                    id="case-doc-file"
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
-                    className="oitiva-focus mt-1 w-full rounded-xl border border-[#D9CFC0] bg-[#FAF8F4] px-2.5 py-2 text-xs text-[#3F3539] file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#6B1D33]/10 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#6B1D33]"
-                  />
+                  <div className="mt-1.5">
+                    <InteractiveDropzone
+                      inputId="case-doc-file"
+                      file={docFile}
+                      disabled={isUploadingPdf}
+                      accept="application/pdf,.pdf"
+                      label="Arraste a peça em PDF aqui ou clique para selecionar"
+                      helperText="PDF até 50 MB · Extração automática página por página + detecção de OCR"
+                      onFileSelect={(picked) => {
+                        setDocFile(picked);
+                        if (picked && !docTitle.trim()) {
+                          setDocTitle(picked.name.replace(/\.pdf$/i, ''));
+                        }
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1260,49 +1381,162 @@ export function CaseDetailPage() {
             </Card>
           </div>
 
-          {/* Log de Auditoria de Acesso */}
+          {/* Log de Auditoria de Acesso Humanizado & Agrupado */}
           <Card padding="md">
-            <h2 className="flex items-center gap-2 font-editorial text-base font-semibold text-[#1F191C]">
-              <History className="h-4 w-4 text-[#6B1D33]" aria-hidden="true" />
-              Log de Auditoria de Acesso (Segredo de Justiça / LGPD)
-            </h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="flex items-center gap-2 font-editorial text-base font-semibold text-[#1F191C]">
+                <History
+                  className="h-4 w-4 text-[#6B1D33]"
+                  aria-hidden="true"
+                />
+                Trilha de Auditoria (Segredo de Justiça / LGPD)
+              </h2>
 
-            {auditLogs.length === 0 ? (
-              <p className="mt-3 text-xs text-[#5A4D52]">
-                Nenhum evento de auditoria registrado até o momento.
+              <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
+                <AnimatedTabs<AuditFilterMode>
+                  ariaLabel="Filtrar eventos de auditoria"
+                  size="sm"
+                  layoutId="case-audit-filter-tabs"
+                  value={auditFilter}
+                  onChange={setAuditFilter}
+                  items={[
+                    { id: 'ALL', label: 'Todos', count: auditLogs.length },
+                    {
+                      id: 'ACTIONS',
+                      label: 'Ações & Exportações',
+                      count: auditLogs.filter((l) => l.action !== 'VIEW_CASE')
+                        .length,
+                    },
+                    {
+                      id: 'VIEWS',
+                      label: 'Visualizações',
+                      count: auditLogs.filter((l) => l.action === 'VIEW_CASE')
+                        .length,
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+
+            {groupedAuditRows.length === 0 ? (
+              <p className="mt-4 text-xs text-[#5A4D52]">
+                Nenhum evento de auditoria registrado neste filtro.
               </p>
             ) : (
-              <div className="mt-3 overflow-x-auto">
+              <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#E5DEC9] text-[11px] uppercase tracking-wider text-[#786B70]">
                       <th className="py-2 pr-3 font-semibold">Data/Hora</th>
                       <th className="py-2 pr-3 font-semibold">Usuário</th>
-                      <th className="py-2 pr-3 font-semibold">Ação</th>
+                      <th className="py-2 pr-3 font-semibold">Evento</th>
                       <th className="py-2 pr-3 font-semibold">Recurso</th>
-                      <th className="py-2 font-semibold">IP</th>
+                      <th className="py-2 font-semibold">Origem / IP</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EFEAE0]">
-                    {auditLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-[#FAF8F4]">
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-[#5A4D52]">
-                          {new Date(log.createdAt).toLocaleString('pt-BR')}
-                        </td>
-                        <td className="py-2.5 pr-3 text-[#1F191C]">
-                          {log.user?.name || 'Sistema'}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono font-semibold text-[#6B1D33]">
-                          {log.action}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px] text-[#5A4D52]">
-                          {log.resourceType}
-                        </td>
-                        <td className="py-2.5 font-mono text-[11px] text-[#786B70]">
-                          {log.ipAddress || '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {groupedAuditRows.map((row) => {
+                      const log = row.primary;
+                      const isExpanded = Boolean(expandedAuditGroups[row.key]);
+                      const isView = log.action === 'VIEW_CASE';
+                      const isExport = log.action === 'EXPORT_DOCX';
+                      const isPlay = log.action === 'PLAY_MEDIA';
+                      const isEdit =
+                        log.action === 'EDIT_TRANSCRIPT' ||
+                        log.action === 'UPDATE_CASE';
+                      const newestTime = new Date(
+                        row.items[0].createdAt,
+                      ).toLocaleString('pt-BR');
+                      const oldestTime = new Date(
+                        row.items[row.items.length - 1].createdAt,
+                      ).toLocaleTimeString('pt-BR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+
+                      return (
+                        <tr key={row.key} className="align-top hover:bg-[#FAF8F4]">
+                          <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px] text-[#5A4D52]">
+                            {newestTime}
+                            {row.isViewGroup && (
+                              <span className="block text-[10px] text-[#8B7E83]">
+                                desde {oldestTime}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 font-medium text-[#1F191C]">
+                            {log.user?.name || 'Sistema'}
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {isView ? (
+                                <Eye
+                                  className="h-3.5 w-3.5 text-[#8B7E83]"
+                                  aria-hidden="true"
+                                />
+                              ) : isExport ? (
+                                <Download
+                                  className="h-3.5 w-3.5 text-[#6B1D33]"
+                                  aria-hidden="true"
+                                />
+                              ) : isPlay ? (
+                                <Play
+                                  className="h-3.5 w-3.5 text-[#B5893D]"
+                                  aria-hidden="true"
+                                />
+                              ) : isEdit ? (
+                                <Edit3
+                                  className="h-3.5 w-3.5 text-[#6B1D33]"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5 text-[#0F6B4A]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="font-semibold text-[#1F191C]">
+                                {formatAuditAction(log.action)}
+                              </span>
+                              {row.isViewGroup && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedAuditGroups((prev) => ({
+                                      ...prev,
+                                      [row.key]: !prev[row.key],
+                                    }))
+                                  }
+                                  className="oitiva-focus cursor-pointer rounded-full border border-[#DFC99B] bg-[#FBF6EB] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#6B1D33] hover:border-[#B5893D]"
+                                >
+                                  {row.items.length} acessos{' '}
+                                  {isExpanded ? '▲' : '▼'}
+                                </button>
+                              )}
+                            </div>
+
+                            {row.isViewGroup && isExpanded && (
+                              <ul className="mt-2 space-y-1 border-l-2 border-[#E5DEC9] pl-2.5 font-mono text-[10.5px] text-[#5A4D52]">
+                                {row.items.map((item) => (
+                                  <li key={item.id}>
+                                    {new Date(item.createdAt).toLocaleString(
+                                      'pt-BR',
+                                    )}{' '}
+                                    · {formatAuditIp(item.ipAddress)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 text-[#5A4D52]">
+                            {formatAuditResource(log.resourceType)}
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 font-mono text-[11px] text-[#786B70]">
+                            {formatAuditIp(log.ipAddress)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

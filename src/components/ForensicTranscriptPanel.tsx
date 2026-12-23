@@ -391,13 +391,13 @@ export function ForensicTranscriptPanel({
                   segmentRefs.current[segId] = el;
                 }}
                 data-segment-id={segId}
-                className={`rounded-xl border p-4 transition ${
+                className={`relative rounded-xl border p-4 transition-all duration-200 ${
                   isHighlighted
-                    ? 'border-[#B5893D] bg-[#FBF5E6]/80 ring-2 ring-[#B5893D]/40'
+                    ? 'border-[#B5893D] border-l-4 border-l-[#6B1D33] bg-[#FBF5E6]/85 ring-2 ring-[#B5893D]/40'
                     : isActive
-                      ? 'border-[#B5893D]/80 bg-[#FBF5E6]/55 ring-1 ring-[#B5893D]/30'
+                      ? 'border-[#B5893D]/80 border-l-4 border-l-[#B5893D] bg-[#FBF5E6]/60 ring-1 ring-[#B5893D]/30'
                       : seg.humanReviewed
-                        ? 'border-[#0F6B4A]/30 bg-[#ECFDF5]/35'
+                        ? 'border-[#0F6B4A]/30 border-l-4 border-l-[#0F6B4A] bg-[#ECFDF5]/35'
                         : 'border-[#E5DEC9] bg-white hover:border-[#D4C8B6]'
                 }`}
               >
