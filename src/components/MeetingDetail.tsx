@@ -683,6 +683,22 @@ export function MeetingDetail({ meetingId }: MeetingDetailProps) {
             status={mapStatusToBadge(status)}
             label={statusInfo.label}
           />
+          {isCompleted &&
+            transcriptSegments &&
+            transcriptSegments.length > 0 && (
+              <StatusBadge
+                status={
+                  humanReviewedSegmentsCount >= transcriptSegments.length
+                    ? 'human_verified'
+                    : 'awaiting_review'
+                }
+                label={
+                  humanReviewedSegmentsCount >= transcriptSegments.length
+                    ? `Conferida (${humanReviewedSegmentsCount}/${transcriptSegments.length} trechos)`
+                    : `Revisão humana: ${humanReviewedSegmentsCount}/${transcriptSegments.length} trechos`
+                }
+              />
+            )}
           <span className="inline-flex items-center gap-1 rounded-md border border-[#E5DEC9] bg-[#F7F4EE] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#3F3539]">
             {mediaType === 'AUDIO' ? (
               <Mic className="h-3 w-3" aria-hidden="true" />

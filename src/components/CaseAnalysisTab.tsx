@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -35,8 +35,15 @@ import {
   getSpeakerRoleLabel,
 } from '../utils/speakerRoles';
 import { ExportDocxModal } from './ExportDocxModal';
-import { AnalysisPanelSkeleton } from './ui/Skeleton';
-import { useToast } from './ui/ToastProvider';
+import {
+  AnalysisPanelSkeleton,
+  AnimatedTabs,
+  Button,
+  Card,
+  EmptyState,
+  StatusBadge,
+  useToast,
+} from './ui';
 
 interface CaseAnalysisTabProps {
   caseDetail: LegalCaseDetail;
@@ -118,6 +125,7 @@ export function CaseAnalysisTab({
   const [busyFindingId, setBusyFindingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const runInFlightRef = useRef(false);
 
   const isProcessing =
     analysis?.status === 'RUNNING' || analysis?.status === 'PENDING';
@@ -239,6 +247,8 @@ export function CaseAnalysisTab({
   };
 
   const handleRunAnalysis = async () => {
+    if (runInFlightRef.current) return;
+    runInFlightRef.current = true;
     setIsSubmitting(true);
     setError(null);
     const previousCompleted = analysis?.result
@@ -270,6 +280,7 @@ export function CaseAnalysisTab({
           : 'Erro ao executar análise cruzada.',
       );
     } finally {
+      runInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -380,7 +391,7 @@ export function CaseAnalysisTab({
       : '';
 
     return (
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] pt-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {isVerified ? (
             <button
@@ -388,7 +399,7 @@ export function CaseAnalysisTab({
               disabled={isBusy}
               onClick={() => void handleReviewFinding(findingId, false)}
               title="Clique para desfazer conferência humana"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition hover:bg-emerald-100 disabled:opacity-50"
+              className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#0F6B4A] ring-1 ring-inset ring-[#0F6B4A]/30 transition hover:bg-[#D1FAE5] disabled:opacity-50"
             >
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
               Conferida · {rev?.reviewedByName}
@@ -396,18 +407,21 @@ export function CaseAnalysisTab({
             </button>
           ) : (
             <>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/25">
-                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                Ancorada no áudio — conferir
-              </span>
+              <StatusBadge
+                status="awaiting_review"
+                label="Ancorada no áudio — conferir"
+              />
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => void handleReviewFinding(findingId, true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
+                className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3F3539] transition hover:border-[#0F6B4A]/40 hover:bg-[#ECFDF5] hover:text-[#0F6B4A] disabled:opacity-50"
               >
                 {isBusy ? (
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="h-3 w-3 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                 )}
@@ -422,11 +436,11 @@ export function CaseAnalysisTab({
           onClick={() =>
             void handleCopyCitation(findingId, quoteToCopy, isVerified)
           }
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+          className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3F3539] transition hover:bg-[#FAF8F4]"
         >
           {copiedId === findingId ? (
             <>
-              <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+              <Check className="h-3 w-3 text-[#0F6B4A]" aria-hidden="true" />
               Copiado!
             </>
           ) : (
@@ -499,16 +513,16 @@ export function CaseAnalysisTab({
       )}
 
       {/* Painel de Configuração e Disparo */}
-      <div className="rounded-2xl border border-[#E7DFD3] bg-white p-6 shadow-xs">
+      <Card padding="lg">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-[#6B1D33]" aria-hidden="true" />
-              <h2 className="text-base font-bold text-slate-950">
+              <h2 className="font-editorial text-lg font-semibold text-[#1F191C]">
                 Motor de Cruzamento Multi-Vídeo × Peças Processuais
               </h2>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-[#5A4D52]">
               Cruza 100% das audiências concluídas com as peças PDF do processo,
               validando negações, horários e trechos literais no Verificador
               Forense V2.
@@ -516,36 +530,38 @@ export function CaseAnalysisTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => setIsExportOpen(true)}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-[#FBF7F0]"
+              leftIcon={<Download className="h-3.5 w-3.5" />}
             >
-              <Download className="h-3.5 w-3.5" />
               Exportar Word (.docx)
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               disabled={
                 isSubmitting ||
                 isProcessing ||
                 (selectedThesisKeys.length === 0 && !customPoints.trim())
               }
+              loading={isSubmitting || isProcessing}
+              loadingLabel={
+                isSubmitting
+                  ? 'Enfileirando análise...'
+                  : 'Analisando em segundo plano...'
+              }
               onClick={() => void handleRunAnalysis()}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#6B1D33] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#541426] disabled:cursor-not-allowed disabled:opacity-50"
+              leftIcon={
+                !isSubmitting && !isProcessing ? (
+                  <Scale className="h-3.5 w-3.5" />
+                ) : undefined
+              }
             >
-              {isSubmitting || isProcessing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Scale className="h-3.5 w-3.5" />
-              )}
-              {isSubmitting
-                ? 'Enfileirando análise...'
-                : isProcessing
-                  ? 'Analisando em segundo plano...'
-                  : 'Executar Análise Cruzada'}
-            </button>
+              Executar Análise Cruzada
+            </Button>
           </div>
         </div>
 
@@ -691,72 +707,63 @@ export function CaseAnalysisTab({
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Resultados em 3 Sub-Abas */}
       {displayAnalysis && result ? (
         <div className="space-y-4">
           {result.executiveOverview && (
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <Card padding="md">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B5893D]">
                 Síntese Probatória Preliminar (sujeita a conferência do
                 advogado)
               </p>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#1F191C]">
                 {result.executiveOverview}
               </p>
-            </div>
+            </Card>
           )}
 
-          {/* 3 Sub-Abas */}
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
+          {/* 3 Sub-Abas com AnimatedTabs */}
+          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+            <AnimatedTabs<SubTabKey>
+              ariaLabel="Categorias da análise probatória"
+              size="sm"
+              layoutId="case-analysis-subtabs"
+              value={activeSubTab}
+              onChange={setActiveSubTab}
+              items={[
                 {
-                  key: 'DOCUMENTS',
-                  label: `Depoimentos × Peças (${result.documentContradictions.length})`,
-                  icon: FileText,
+                  id: 'DOCUMENTS',
+                  label: 'Depoimentos × Peças',
+                  count: result.documentContradictions.length,
+                  icon: <FileText className="h-3.5 w-3.5" aria-hidden="true" />,
                 },
                 {
-                  key: 'WITNESSES',
-                  label: `Contradições entre Depoentes (${result.witnessContradictions.length})`,
-                  icon: Users,
+                  id: 'WITNESSES',
+                  label: 'Contradições entre Depoentes',
+                  count: result.witnessContradictions.length,
+                  icon: <Users className="h-3.5 w-3.5" aria-hidden="true" />,
                 },
                 {
-                  key: 'MATRIX',
-                  label: `Matriz por Tese & Incidentes (${result.proceduralIncidents.length})`,
-                  icon: Gavel,
+                  id: 'MATRIX',
+                  label: 'Matriz por Tese & Incidentes',
+                  count: result.proceduralIncidents.length,
+                  icon: <Gavel className="h-3.5 w-3.5" aria-hidden="true" />,
                 },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = activeSubTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveSubTab(tab.key)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                    active
-                      ? 'bg-[#6B1D33] text-white shadow-xs'
-                      : 'border border-[#E7DFD3] bg-white text-slate-700 hover:bg-[#FBF7F0]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {tab.label}
-                </button>
-              );
-            })}
+              ]}
+            />
           </div>
 
           {/* SUB-ABA 1 — Depoimentos × Peças (PDFs) */}
           {activeSubTab === 'DOCUMENTS' && (
             <div className="space-y-3">
               {result.documentContradictions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                  Nenhuma contradição ou possível confissão entre depoimentos e
-                  peças PDF ancorada nesta execução.
-                </div>
+                <EmptyState
+                  icon={<FileText className="h-5 w-5" />}
+                  title="Nenhuma contradição entre depoimentos e peças PDF"
+                  description="Esta execução não encontrou divergências ancoradas entre as falas transcritas e os PDFs anexados. Consulte a Matriz por Tese ou a transcrição completa para conferência."
+                />
               ) : (
                 result.documentContradictions.map((item) => (
                   <article
@@ -876,9 +883,11 @@ export function CaseAnalysisTab({
           {activeSubTab === 'WITNESSES' && (
             <div className="space-y-3">
               {result.witnessContradictions.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                  Nenhuma contradição entre depoentes ancorada nesta execução.
-                </div>
+                <EmptyState
+                  icon={<Users className="h-5 w-5" />}
+                  title="Nenhuma contradição entre depoentes"
+                  description="Não foram detectadas divergências ancoradas entre declarações de diferentes depoentes nesta execução."
+                />
               ) : (
                 result.witnessContradictions.map((item) => (
                   <article
@@ -1112,10 +1121,11 @@ export function CaseAnalysisTab({
           )}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-          Nenhuma análise probatória executada ainda. Selecione as teses acima e
-          clique em <strong>Executar Análise Cruzada</strong>.
-        </div>
+        <EmptyState
+          icon={<Scale className="h-6 w-6" />}
+          title="Nenhuma análise probatória executada ainda"
+          description="Selecione as teses jurídicas acima (ou cole pontos controvertidos) e clique em Executar Análise Cruzada para confrontar depoimentos e peças PDF."
+        />
       )}
 
       {isExportOpen && (
