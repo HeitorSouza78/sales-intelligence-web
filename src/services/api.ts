@@ -192,6 +192,7 @@ export interface MeetingListItem {
     id: string;
     title: string;
     cnjNumber: string | null;
+    isDemo?: boolean;
     isSecretJustice?: boolean;
   } | null;
 }
