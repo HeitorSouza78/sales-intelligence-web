@@ -1808,4 +1808,104 @@ describe('api client & HttpOnly cookie single-flight refresh interceptor', () =>
     );
     expect(del.deletionCertificate?.integrityHashSha256).toHaveLength(64);
   });
+
+  it('Fase 9 Verificador Forense V3: fetchLatestCaseAnalysis preserva findingCategory, divergenceReason, contexto ±1 e discardReasons V3', async () => {
+    setAccessToken('valid-token');
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        id: 'an-v3',
+        organizationId: 'org-1',
+        caseId: 'case-1',
+        createdByUserId: 'u-1',
+        status: 'COMPLETED',
+        modelId: 'amazon.nova-lite-v1:0',
+        selectedTheses: [],
+        customPoints: null,
+        discardedUnanchoredCount: 3,
+        findingReviews: {},
+        createdAt: '2026-12-23T14:00:00Z',
+        result: {
+          executiveOverview: 'Síntese investigativa preliminar.',
+          documentContradictions: [
+            {
+              id: 'doc_1',
+              contradictionType: 'POSSIVEL_CONFISSAO',
+              findingCategory: 'ADMISSAO_RELEVANTE',
+              divergenceReason: 'Peça indica 18h00 vs. fala menciona 19h30.',
+              isPotentialConfession: true,
+              severity: 'ALTA',
+              explanation: 'O preposto mencionou saída após 19h30.',
+              prevSegmentText: 'Fala anterior do juiz.',
+              nextSegmentText: 'Fala posterior do advogado.',
+              videoQuote: {
+                anchored: true,
+                meetingId: 'm-1',
+                hearingLabel: 'Audiência Una',
+                segmentIds: ['S002'],
+                startSeconds: 15,
+                endSeconds: 28,
+                verbatimQuote: 'Ficava até 19h30.',
+                actualSegmentText: 'Ficava até 19h30 sem bater ponto.',
+                prevSegment: {
+                  segmentId: 'S001',
+                  speakerLabel: 'Juiz',
+                  timestampSeconds: 5,
+                  text: 'Fala anterior do juiz.',
+                },
+                nextSegment: {
+                  segmentId: 'S003',
+                  speakerLabel: 'Advogado',
+                  timestampSeconds: 30,
+                  text: 'Fala posterior do advogado.',
+                },
+                speakerKey: 'Speaker 1',
+                evidentiaryWeight: 'CONFESSION_CAPABLE',
+              },
+              documentId: 'doc-1',
+              documentTitle: 'Contestação',
+              docType: 'CONTESTACAO',
+              documentPage: 2,
+              documentExcerpt: 'Cumpria jornada até 18h00.',
+              actualDocumentText: 'A empresa alega que cumpria jornada até 18h00.',
+              documentAnchored: true,
+            },
+          ],
+          witnessContradictions: [],
+          thesisMatrix: [],
+          proceduralIncidents: [],
+          stats: {
+            meetingsAnalyzed: 1,
+            documentsAnalyzed: 1,
+            totalAnchoredFindings: 1,
+            potentialConfessionsCount: 1,
+            witnessContradictionsCount: 0,
+            proceduralIncidentsCount: 0,
+            discardedUnanchoredCount: 3,
+            discardReasons: {
+              unanchored: 0,
+              negationMismatch: 1,
+              numericMismatch: 0,
+              quantifierMismatch: 1,
+              speakerRoleMismatch: 0,
+              pdfUnanchored: 0,
+              pdfNegationMismatch: 1,
+              pdfNumericMismatch: 0,
+              pdfQuantifierMismatch: 0,
+              missingSegment: 0,
+            },
+          },
+        },
+      }),
+    );
+
+    const latest = await fetchLatestCaseAnalysis('case-1');
+    const finding = latest?.result?.documentContradictions[0];
+    expect(finding?.findingCategory).toBe('ADMISSAO_RELEVANTE');
+    expect(finding?.divergenceReason).toContain('18h00');
+    expect(finding?.prevSegmentText).toBe('Fala anterior do juiz.');
+    expect(finding?.nextSegmentText).toBe('Fala posterior do advogado.');
+    expect(finding?.actualDocumentText).toContain('18h00');
+    expect(latest?.result?.stats.discardReasons?.quantifierMismatch).toBe(1);
+    expect(latest?.result?.stats.discardReasons?.pdfNegationMismatch).toBe(1);
+  });
 });

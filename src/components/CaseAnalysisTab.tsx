@@ -12,6 +12,7 @@ import {
   Download,
   FileText,
   Gavel,
+  Info,
   Layers,
   Loader2,
   Play,
@@ -24,6 +25,7 @@ import {
 import { useCaseAnalysisSocket } from '../hooks/useMeetingSocket';
 import {
   type CaseAnalysisRecord,
+  type FindingCategory,
   fetchLatestCaseAnalysis,
   fetchLegalTheses,
   formatForensicCitation,
@@ -87,6 +89,53 @@ function buildJumpUrl(
   params.set('t', String(Math.max(0, Math.floor(startSeconds))));
   if (segmentId) params.set('seg', segmentId);
   return `/meetings/${meetingId}?${params.toString()}`;
+}
+
+const FINDING_CATEGORY_META: Record<
+  FindingCategory,
+  { label: string; badgeClass: string }
+> = {
+  ADMISSAO_RELEVANTE: {
+    label: 'Admissão relevante — conferir no áudio',
+    badgeClass: 'bg-rose-50 text-rose-800 ring-rose-600/30',
+  },
+  POSSIVEL_CONTRADICAO: {
+    label: 'Possível contradição — conferir contexto',
+    badgeClass: 'bg-amber-50 text-amber-900 ring-amber-600/25',
+  },
+  DIVERGENCIA_TEMPORAL: {
+    label: 'Divergência temporal — conferir no áudio',
+    badgeClass: 'bg-[#FBF5E6] text-[#6B1D33] ring-[#DFC99B]',
+  },
+  DIVERGENCIA_NUMERICA: {
+    label: 'Divergência numérica — conferir no áudio',
+    badgeClass: 'bg-[#FBF5E6] text-[#8C6520] ring-[#DFC99B]',
+  },
+  INFORMACAO_COMPLEMENTAR: {
+    label: 'Informação complementar — revisar',
+    badgeClass: 'bg-[#FAF8F4] text-[#5A4D52] ring-[#DDD5C7]',
+  },
+  CONTEXTO_INSUFICIENTE: {
+    label: 'Contexto insuficiente — ouvir entorno',
+    badgeClass: 'bg-slate-100 text-slate-700 ring-slate-400/30',
+  },
+};
+
+function resolveFindingCategoryMeta(params: {
+  findingCategory?: FindingCategory;
+  isPotentialConfession?: boolean;
+  contradictionType?: string;
+}): { label: string; badgeClass: string } {
+  if (params.findingCategory && FINDING_CATEGORY_META[params.findingCategory]) {
+    return FINDING_CATEGORY_META[params.findingCategory];
+  }
+  if (
+    params.isPotentialConfession ||
+    params.contradictionType === 'ADMISSAO_FAVORAVEL'
+  ) {
+    return FINDING_CATEGORY_META.ADMISSAO_RELEVANTE;
+  }
+  return FINDING_CATEGORY_META.POSSIVEL_CONTRADICAO;
 }
 
 const THESIS_STATUS_META: Record<
@@ -356,11 +405,28 @@ export function CaseAnalysisTab({
     }
   };
 
-  const renderLiteralContext = (quote: VerifiedVideoQuote) => {
-    const actual = quote.actualSegmentText?.trim();
-    const quoted = quote.verbatimQuote?.trim();
-    if (!actual) return null;
-    if (actual.toLowerCase() === quoted.toLowerCase()) {
+  const renderLiteralContext = (
+    quote: VerifiedVideoQuote,
+    fallbackPrevText?: string | null,
+    fallbackNextText?: string | null,
+  ) => {
+    const actual = quote.actualSegmentText?.trim() || quote.verbatimQuote?.trim();
+    const prevText =
+      quote.prevSegment?.text?.trim() ||
+      quote.prevSegmentText?.trim() ||
+      fallbackPrevText?.trim() ||
+      null;
+    const nextText =
+      quote.nextSegment?.text?.trim() ||
+      quote.nextSegmentText?.trim() ||
+      fallbackNextText?.trim() ||
+      null;
+    const hasDiffActual = Boolean(
+      quote.actualSegmentText?.trim() &&
+        quote.actualSegmentText.trim().toLowerCase() !==
+          quote.verbatimQuote?.trim().toLowerCase(),
+    );
+    if (!hasDiffActual && !prevText && !nextText) {
       return null;
     }
     return (
@@ -368,13 +434,47 @@ export function CaseAnalysisTab({
         <summary className="cursor-pointer select-none font-semibold text-[#6B1D33] hover:underline">
           Ver contexto literal do segmento ({quote.segmentIds.join(', ')})
         </summary>
-        <p className="mt-1.5 leading-relaxed text-slate-800">{actual}</p>
-        {quote.originalAiSegmentText && (
-          <p className="mt-1 text-[10.5px] text-amber-800">
-            Trecho revisado manualmente na transcrição (texto original da IA
-            preservado para auditoria).
-          </p>
-        )}
+        <div className="mt-2 space-y-2">
+          {prevText && (
+            <div className="rounded-md border border-[#EFEAE0] bg-white/70 px-2.5 py-1.5 text-[#5A4D52]">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8D8186]">
+                Fala anterior
+                {quote.prevSegment
+                  ? ` · ${quote.prevSegment.speakerLabel} · ${formatMmSs(quote.prevSegment.timestampSeconds)}`
+                  : ''}
+              </p>
+              <p className="mt-0.5 leading-relaxed">{prevText}</p>
+            </div>
+          )}
+
+          {actual && (
+            <div className="rounded-md border border-[#DFC99B] border-l-4 border-l-[#6B1D33] bg-white px-2.5 py-1.5 text-[#1F191C]">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#6B1D33]">
+                Trecho citado ({quote.segmentIds.join(', ')})
+              </p>
+              <p className="mt-0.5 leading-relaxed">{actual}</p>
+            </div>
+          )}
+
+          {nextText && (
+            <div className="rounded-md border border-[#EFEAE0] bg-white/70 px-2.5 py-1.5 text-[#5A4D52]">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wide text-[#8D8186]">
+                Fala posterior
+                {quote.nextSegment
+                  ? ` · ${quote.nextSegment.speakerLabel} · ${formatMmSs(quote.nextSegment.timestampSeconds)}`
+                  : ''}
+              </p>
+              <p className="mt-0.5 leading-relaxed">{nextText}</p>
+            </div>
+          )}
+
+          {quote.originalAiSegmentText && (
+            <p className="text-[10.5px] text-amber-800">
+              Trecho revisado manualmente na transcrição (texto original da IA
+              preservado para auditoria).
+            </p>
+          )}
+        </div>
       </details>
     );
   };
@@ -469,9 +569,15 @@ export function CaseAnalysisTab({
     displayAnalysis?.findingReviews ?? {},
   ).filter((r) => r.verified).length;
   const discardReasons = result?.stats.discardReasons;
+  const pdfDiscardsTotal = discardReasons
+    ? (discardReasons.pdfUnanchored ?? 0) +
+      (discardReasons.pdfNegationMismatch ?? 0) +
+      (discardReasons.pdfNumericMismatch ?? 0) +
+      (discardReasons.pdfQuantifierMismatch ?? 0)
+    : 0;
   const discardReasonsTooltip = discardReasons
-    ? `Descartes do Verificador Forense V2 — Inversão de negação: ${discardReasons.negationMismatch} · Alteração numérica/horário: ${discardReasons.numericMismatch} · Não ancoradas: ${discardReasons.unanchored} · Segmento ausente: ${discardReasons.missingSegment}`
-    : 'Citações sem lastro literal descartadas automaticamente pelo Verificador Forense V2.';
+    ? `Descartes do Verificador Forense V3 — Negações: ${discardReasons.negationMismatch} · Números/horários: ${discardReasons.numericMismatch} · Quantificadores: ${discardReasons.quantifierMismatch ?? 0} · Falante incompatível: ${discardReasons.speakerRoleMismatch ?? 0} · Lado PDF: ${pdfDiscardsTotal} · Não ancoradas: ${discardReasons.unanchored} · Segmento ausente: ${discardReasons.missingSegment}`
+    : 'Citações sem lastro literal ou com inversão semântica descartadas automaticamente pelo Verificador Forense V3.';
 
   return (
     <section className="space-y-5" aria-label="Análise Probatória do Processo">
@@ -740,7 +846,7 @@ export function CaseAnalysisTab({
                 className="inline-flex cursor-help items-center gap-1.5 rounded-full border border-[#B5893D]/40 bg-[#FBF7F0] px-2.5 py-1 font-medium text-[#6B1D33]"
               >
                 <ShieldCheck className="h-3 w-3 text-[#B5893D]" aria-hidden="true" />
-                Verificador V2: {displayAnalysis.discardedUnanchoredCount}{' '}
+                Verificador V3: {displayAnalysis.discardedUnanchoredCount}{' '}
                 descartado(s)
               </span>
             </div>
@@ -751,6 +857,21 @@ export function CaseAnalysisTab({
       {/* Resultados em 3 Sub-Abas */}
       {displayAnalysis && result ? (
         <div className="space-y-4">
+          {/* Banner Permanente de Não-Exaustividade (Fase 9) */}
+          <div
+            role="note"
+            className="flex items-start gap-2.5 rounded-xl border border-[#DFC99B] bg-[#FBF6EB]/85 px-4 py-2.5 text-xs text-[#521426]"
+          >
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#B5893D]"
+              aria-hidden="true"
+            />
+            <span>
+              <strong>Análise automatizada de apoio</strong> — não é exaustiva e
+              não substitui a audição integral pelo advogado. Confira cada
+              trecho no áudio original antes de protocolar.
+            </span>
+          </div>
           {result.executiveOverview && (
             <Card padding="md">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B5893D]">
@@ -804,7 +925,13 @@ export function CaseAnalysisTab({
                   description="Esta execução não encontrou divergências ancoradas entre as falas transcritas e os PDFs anexados. Consulte a Matriz por Tese ou a transcrição completa para conferência."
                 />
               ) : (
-                result.documentContradictions.map((item) => (
+                result.documentContradictions.map((item) => {
+                  const categoryMeta = resolveFindingCategoryMeta({
+                    findingCategory: item.findingCategory,
+                    isPotentialConfession: item.isPotentialConfession,
+                    contradictionType: item.contradictionType,
+                  });
+                  return (
                   <article
                     key={item.id}
                     className={`rounded-2xl border bg-white p-5 shadow-xs ${
@@ -816,25 +943,21 @@ export function CaseAnalysisTab({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${
-                            item.isPotentialConfession
-                              ? 'bg-rose-50 text-rose-800 ring-rose-600/30'
-                              : item.contradictionType === 'ADMISSAO_FAVORAVEL'
-                                ? 'bg-[#FBF5E6] text-[#6B1D33] ring-[#DFC99B]'
-                                : 'bg-amber-50 text-amber-800 ring-amber-600/25'
-                          }`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${categoryMeta.badgeClass}`}
                         >
-                          {item.isPotentialConfession
-                            ? 'Possível Confissão Real'
-                            : item.contradictionType === 'ADMISSAO_FAVORAVEL'
-                              ? 'Admissão Favorável'
-                              : 'Contradição com Peça'}
+                          {categoryMeta.label}
                         </span>
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
                           Severidade {item.severity}
                         </span>
                       </div>
                     </div>
+
+                    {item.divergenceReason && (
+                      <p className="mt-2 text-xs font-medium text-[#6B1D33]">
+                        Motivo técnico: {item.divergenceReason}
+                      </p>
+                    )}
 
                     {item.evidentiaryWarning && (
                       <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -882,7 +1005,11 @@ export function CaseAnalysisTab({
                         <blockquote className="font-editorial mt-2.5 rounded-lg border border-[#EFEAE0] bg-white px-3.5 py-2.5 text-[13px] italic leading-relaxed text-[#1F191C]">
                           &ldquo;{item.videoQuote.verbatimQuote}&rdquo;
                         </blockquote>
-                        {renderLiteralContext(item.videoQuote)}
+                        {renderLiteralContext(
+                          item.videoQuote,
+                          item.prevSegmentText,
+                          item.nextSegmentText,
+                        )}
                       </div>
 
                       {/* Divisor central Forensic Diff */}
@@ -932,7 +1059,8 @@ export function CaseAnalysisTab({
 
                     {renderFindingReviewControls(item.id, item.videoQuote)}
                   </article>
-                ))
+                  );
+                })
               )}
             </div>
           )}
@@ -947,19 +1075,36 @@ export function CaseAnalysisTab({
                   description="Não foram detectadas divergências ancoradas entre declarações de diferentes depoentes nesta execução."
                 />
               ) : (
-                result.witnessContradictions.map((item) => (
+                result.witnessContradictions.map((item) => {
+                  const witCategoryMeta = resolveFindingCategoryMeta({
+                    findingCategory: item.findingCategory,
+                  });
+                  return (
                   <article
                     key={item.id}
                     className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-bold text-slate-950">
-                        {item.topic}
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-bold text-slate-950">
+                          {item.topic}
+                        </h3>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-inset ${witCategoryMeta.badgeClass}`}
+                        >
+                          {witCategoryMeta.label}
+                        </span>
+                      </div>
                       <span className="rounded-md bg-amber-50 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-600/25">
                         Severidade {item.severity}
                       </span>
                     </div>
+
+                    {item.divergenceReason && (
+                      <p className="mt-2 text-xs font-medium text-[#6B1D33]">
+                        Motivo técnico: {item.divergenceReason}
+                      </p>
+                    )}
 
                     {item.evidentiaryWarning && (
                       <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -1060,7 +1205,8 @@ export function CaseAnalysisTab({
 
                     {renderFindingReviewControls(item.id, item.statementA)}
                   </article>
-                ))
+                  );
+                })
               )}
             </div>
           )}

@@ -3493,6 +3493,21 @@ export interface LegalThesisTemplate {
   criteria: string[];
 }
 
+export type FindingCategory =
+  | 'POSSIVEL_CONTRADICAO'
+  | 'DIVERGENCIA_TEMPORAL'
+  | 'DIVERGENCIA_NUMERICA'
+  | 'ADMISSAO_RELEVANTE'
+  | 'INFORMACAO_COMPLEMENTAR'
+  | 'CONTEXTO_INSUFICIENTE';
+
+export interface ForensicContextSegment {
+  segmentId: string;
+  speakerLabel: string;
+  timestampSeconds: number;
+  text: string;
+}
+
 export interface VerifiedVideoQuote {
   anchored: boolean;
   meetingId: string;
@@ -3503,6 +3518,10 @@ export interface VerifiedVideoQuote {
   verbatimQuote: string;
   actualSegmentText?: string;
   originalAiSegmentText?: string;
+  prevSegment?: ForensicContextSegment | null;
+  nextSegment?: ForensicContextSegment | null;
+  prevSegmentText?: string | null;
+  nextSegmentText?: string | null;
   speakerKey: string;
   speakerName?: string;
   speakerRole?: SpeakerLegalRole;
@@ -3515,15 +3534,20 @@ export interface VerifiedDocumentContradiction {
     | 'POSSIVEL_CONFISSAO'
     | 'CONTRADICAO_PECA'
     | 'ADMISSAO_FAVORAVEL';
+  findingCategory?: FindingCategory;
+  divergenceReason?: string;
   isPotentialConfession: boolean;
   severity: 'ALTA' | 'MEDIA' | 'BAIXA';
   explanation: string;
   videoQuote: VerifiedVideoQuote;
+  prevSegmentText?: string | null;
+  nextSegmentText?: string | null;
   documentId: string;
   documentTitle: string;
   docType: string;
   documentPage: number;
   documentExcerpt: string;
+  actualDocumentText?: string;
   documentAnchored: boolean;
   evidentiaryWarning?: string;
 }
@@ -3531,6 +3555,8 @@ export interface VerifiedDocumentContradiction {
 export interface VerifiedWitnessContradiction {
   id: string;
   topic: string;
+  findingCategory?: FindingCategory;
+  divergenceReason?: string;
   severity: 'ALTA' | 'MEDIA' | 'BAIXA';
   explanation: string;
   statementA: VerifiedVideoQuote;
@@ -3594,6 +3620,12 @@ export interface VerifiedCaseAnalysisResult {
       unanchored: number;
       negationMismatch: number;
       numericMismatch: number;
+      quantifierMismatch?: number;
+      speakerRoleMismatch?: number;
+      pdfUnanchored?: number;
+      pdfNegationMismatch?: number;
+      pdfNumericMismatch?: number;
+      pdfQuantifierMismatch?: number;
       missingSegment: number;
     };
     totalTranscriptChars?: number;
