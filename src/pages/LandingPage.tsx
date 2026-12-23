@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
+  Calculator,
   CheckCircle2,
   Clock,
   FileDown,
@@ -11,30 +12,184 @@ import {
   Lock,
   Pause,
   Play,
+  RotateCcw,
   Scale,
   ShieldCheck,
   Sparkles,
   UploadCloud,
-  UserCheck,
   Users,
 } from 'lucide-react';
-import { AnimatedTabs } from '../components/ui/AnimatedTabs';
-import { OitivaLogo } from '../components/ui/OitivaLogo';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
-import { slideUpVariants } from '../components/ui/motion';
+import {
+  AmbientAurora,
+  AnimatedNumber,
+  AnimatedTabs,
+  LiveWaveform,
+  OitivaLogo,
+  SpotlightCard,
+  slideUpVariants,
+  staggerContainerVariants,
+} from '../components/ui';
 
 type PreviewTab = 'contradictions' | 'witness' | 'docx';
 type PricingMode = 'monthly' | 'packs';
+type DurationOption = 45 | 90 | 120;
 
-const DEMO_WAVE_BARS = [
-  34, 62, 48, 86, 68, 94, 52, 80, 44, 90, 66, 54, 88, 60, 74, 42, 70, 50,
+const PREVIEW_TABS_ORDER: PreviewTab[] = ['contradictions', 'witness', 'docx'];
+const AUTO_ROTATE_MS = 6500;
+
+interface QuoteSegment {
+  text: string;
+  threshold: number;
+  highlight?: boolean;
+}
+
+const PREPOSTO_QUOTE_PARTS: QuoteSegment[] = [
+  { text: '“O sistema de ponto ', threshold: 0.05 },
+  { text: 'travava às 18h00', threshold: 0.28, highlight: true },
+  { text: ', mas o pessoal ficava ', threshold: 0.52 },
+  { text: 'fechando o caixa até 19h30', threshold: 0.72, highlight: true },
+  { text: ' quase todo dia.”', threshold: 0.9 },
 ];
 
+interface PlanRecommendation {
+  name: string;
+  priceBrl: number;
+  mode: PricingMode;
+  cardKey: 'PACK_5H' | 'PACK_15H' | 'GROWTH' | 'SCALE';
+  billingSuffix: string;
+  includedHours: number;
+  costPerHour: number;
+  reason: string;
+}
+
+function computePlanRecommendation(totalHours: number): PlanRecommendation {
+  if (totalHours <= 5) {
+    return {
+      name: 'Avulso 5h',
+      priceBrl: 59,
+      mode: 'packs',
+      cardKey: 'PACK_5H',
+      billingSuffix: 'pagamento único (12 meses)',
+      includedHours: 5,
+      costPerHour: 59 / 5,
+      reason: 'Ideal para volume pontual sem mensalidade fixa.',
+    };
+  }
+  if (totalHours <= 15) {
+    return {
+      name: 'Pacote 15h',
+      priceBrl: 149,
+      mode: 'packs',
+      cardKey: 'PACK_15H',
+      billingSuffix: 'pagamento único (12 meses)',
+      includedHours: 15,
+      costPerHour: 149 / 15,
+      reason: 'Melhor custo-benefício avulso para pautas sazonais.',
+    };
+  }
+  if (totalHours <= 50) {
+    return {
+      name: 'Escritório (50h/mês)',
+      priceBrl: 247,
+      mode: 'monthly',
+      cardKey: 'GROWTH',
+      billingSuffix: '/ mês · até 5 usuários',
+      includedHours: 50,
+      costPerHour: 247 / Math.max(totalHours, 1),
+      reason: 'Assinatura recorrente com menor custo por hora e recarga de +10h.',
+    };
+  }
+  return {
+    name: 'Banca (150h/mês)',
+    priceBrl: 597,
+    mode: 'monthly',
+    cardKey: 'SCALE',
+    billingSuffix: '/ mês · até 15 usuários',
+    includedHours: 150,
+    costPerHour: 597 / Math.max(totalHours, 1),
+    reason: 'Alto volume com modelo avançado de IA e prioridade no cruzamento.',
+  };
+}
+
 export function LandingPage() {
+  const reducedMotion = useReducedMotion();
+  const heroRef = useRef<HTMLElement | null>(null);
+
+  // Estado do Preview Forense Vivo
   const [activeTab, setActiveTab] = useState<PreviewTab>('contradictions');
+  const [isAutoRotatePaused, setIsAutoRotatePaused] = useState(false);
   const [demoVerified, setDemoVerified] = useState(false);
-  const [isPlayingDemoAudio, setIsPlayingDemoAudio] = useState(false);
+  const [demoSecretJustice, setDemoSecretJustice] = useState(true);
+  const [isPlayingDemoAudio, setIsPlayingDemoAudio] = useState(true);
+  const [demoProgress, setDemoProgress] = useState(0.42);
+
+  // Estado do Simulador Interativo & Preços
+  const [hearingsPerMonth, setHearingsPerMonth] = useState(12);
+  const [avgDurationMin, setAvgDurationMin] = useState<DurationOption>(90);
   const [pricingMode, setPricingMode] = useState<PricingMode>('monthly');
+  const [highlightedPlanKey, setHighlightedPlanKey] = useState<
+    PlanRecommendation['cardKey'] | null
+  >(null);
+
+  // Halo do cursor no Hero sem re-render
+  const handleHeroMouseMove = (e: MouseEvent<HTMLElement>) => {
+    if (reducedMotion || !heroRef.current) return;
+    const rect = heroRef.current.getBoundingClientRect();
+    heroRef.current.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    heroRef.current.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
+
+  // Auto-rotação das 3 abas do preview a cada 6,5s (pausa no clique ou reducedMotion)
+  useEffect(() => {
+    if (isAutoRotatePaused || reducedMotion) return;
+    const timer = window.setInterval(() => {
+      setActiveTab((prev) => {
+        const idx = PREVIEW_TABS_ORDER.indexOf(prev);
+        return PREVIEW_TABS_ORDER[(idx + 1) % PREVIEW_TABS_ORDER.length];
+      });
+    }, AUTO_ROTATE_MS);
+    return () => window.clearInterval(timer);
+  }, [isAutoRotatePaused, reducedMotion]);
+
+  // Avanço suave do cabeçote de áudio e destaque palavra-a-palavra (14:20 -> 14:25)
+  useEffect(() => {
+    if (
+      !isPlayingDemoAudio ||
+      activeTab !== 'contradictions' ||
+      reducedMotion
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setDemoProgress((prev) => (prev >= 0.98 ? 0.04 : prev + 0.03));
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [activeTab, isPlayingDemoAudio, reducedMotion]);
+
+  const currentSecondOffset = Math.round(demoProgress * 5);
+  const formattedDemoTimestamp = `14:${String(20 + currentSecondOffset).padStart(2, '0')}`;
+
+  // Cálculos reais do Simulador
+  const totalHoursPerMonth = useMemo(
+    () => (hearingsPerMonth * avgDurationMin) / 60,
+    [avgDurationMin, hearingsPerMonth],
+  );
+  // Estimativa: 2,5h de revisão manual reduzidas para ~20 min (0,33h) por hora de audiência => ~2,17h poupadas por hora
+  const estimatedHoursSaved = useMemo(
+    () => totalHoursPerMonth * (2.5 - 20 / 60),
+    [totalHoursPerMonth],
+  );
+  const recommendation = useMemo(
+    () => computePlanRecommendation(totalHoursPerMonth),
+    [totalHoursPerMonth],
+  );
+
+  const handleSelectRecommendedPlan = () => {
+    setPricingMode(recommendation.mode);
+    setHighlightedPlanKey(recommendation.cardKey);
+    const el = document.getElementById('planos-grade');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F7F4EE] text-[#1F191C]">
@@ -67,6 +222,12 @@ export function LandingPage() {
               Como funciona
             </a>
             <a
+              href="#simulador"
+              className="oitiva-focus rounded transition hover:text-[#6B1D33]"
+            >
+              Simulador
+            </a>
+            <a
               href="#planos"
               className="oitiva-focus rounded transition hover:text-[#6B1D33]"
             >
@@ -92,30 +253,27 @@ export function LandingPage() {
               className="oitiva-focus oitiva-press inline-flex items-center gap-1.5 rounded-xl bg-[#6B1D33] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#531426] sm:px-4 sm:text-sm"
             >
               Testar Grátis
-              <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+              <ArrowRight
+                className="h-3.5 w-3.5 sm:h-4 sm:w-4"
+                aria-hidden="true"
+              />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Hero Vinho Profundo com Profundidade Luminosa + Card Interativo */}
-      <section className="relative overflow-hidden border-b border-[#E5DEC9] bg-[#2B0F18] text-white">
+      {/* Hero Cinematográfico Vinho Profundo com AmbientAurora + Preview Forense Vivo */}
+      <section
+        ref={heroRef}
+        onMouseMove={handleHeroMouseMove}
+        className="relative overflow-hidden border-b border-[#B5893D]/35 bg-[#2B0F18] text-white"
+      >
+        <AmbientAurora intensity="medium" />
+
+        {/* Fio dourado sutil na base do Hero */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-36 -left-24 h-[460px] w-[460px] rounded-full bg-[#6B1D33]/55 blur-[130px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 right-0 h-[420px] w-[420px] rounded-full bg-[#C99D4E]/18 blur-[135px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              'radial-gradient(rgba(234, 208, 155, 0.9) 1px, transparent 1px)',
-            backgroundSize: '26px 26px',
-          }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-transparent via-[#C99D4E]/60 to-transparent"
         />
 
         <div className="relative z-10 mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:items-center lg:px-10 lg:py-22">
@@ -150,10 +308,10 @@ export function LandingPage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <a
-                href="#como-funciona"
+                href="#simulador"
                 className="oitiva-focus-dark oitiva-press inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/12"
               >
-                Conhecer o funcionamento
+                Simular volume do escritório
               </a>
             </div>
 
@@ -173,9 +331,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Coluna Direita: Card Interativo de Demonstração */}
+          {/* Coluna Direita: Card de Preview Forense Vivo */}
           <div className="min-w-0 lg:col-span-6">
-            <div className="rounded-3xl border border-white/18 bg-[#F7F4EE] p-4 text-[#1F191C] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.45)] sm:p-6">
+            <div className="rounded-3xl border border-white/18 bg-[#F7F4EE] p-4 text-[#1F191C] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.48)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DEC9] pb-3.5">
                 <div>
                   <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#6B1D33]">
@@ -185,13 +343,26 @@ export function LandingPage() {
                     Reclamatória Trabalhista — Horas Extras &amp; Intrajornada
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#6B1D33]/25 bg-[#6B1D33]/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#6B1D33]">
-                  <Lock className="h-3 w-3" aria-hidden="true" />
-                  Preview Interativo
-                </span>
+
+                <div className="flex items-center gap-1.5">
+                  {isAutoRotatePaused && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAutoRotatePaused(false)}
+                      className="oitiva-focus inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#DFC99B] bg-[#FBF6EB] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#7C5818] transition hover:border-[#B5893D]"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      Retomar tour
+                    </button>
+                  )}
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#6B1D33]/25 bg-[#6B1D33]/10 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#6B1D33]">
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Preview Vivo
+                  </span>
+                </div>
               </div>
 
-              {/* AnimatedTabs Deslizante (3 abas) */}
+              {/* AnimatedTabs + barra dourada de progresso da auto-rotação */}
               <div className="mt-4 overflow-x-auto pb-0.5">
                 <AnimatedTabs<PreviewTab>
                   ariaLabel="Demonstração interativa da Oitiva"
@@ -199,7 +370,10 @@ export function LandingPage() {
                   size="sm"
                   layoutId="landing-hero-preview-tabs"
                   value={activeTab}
-                  onChange={setActiveTab}
+                  onChange={(next) => {
+                    setActiveTab(next);
+                    setIsAutoRotatePaused(true);
+                  }}
                   className="min-w-max sm:min-w-0"
                   items={[
                     { id: 'contradictions', label: 'Confissão × Peça' },
@@ -209,6 +383,27 @@ export function LandingPage() {
                 />
               </div>
 
+              {/* Barra dourada ultrafina indicando auto-demonstração ativa */}
+              <div
+                aria-hidden="true"
+                className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full bg-[#E5DEC9]/70"
+              >
+                {!isAutoRotatePaused && !reducedMotion ? (
+                  <motion.div
+                    key={activeTab}
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{
+                      duration: AUTO_ROTATE_MS / 1000,
+                      ease: 'linear',
+                    }}
+                    className="h-full origin-left bg-[#B5893D]"
+                  />
+                ) : (
+                  <div className="h-full w-full bg-[#B5893D]/35" />
+                )}
+              </div>
+
               {/* Conteúdo Animado */}
               <AnimatePresence mode="wait">
                 <motion.div
@@ -216,41 +411,108 @@ export function LandingPage() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2 }}
+                  transition={{ duration: 0.22 }}
                   className="mt-4"
                 >
                   {activeTab === 'contradictions' && (
                     <div className="space-y-3.5 rounded-2xl border border-[#E5DEC9] bg-white p-4.5">
+                      {/* Feixe Luminoso SVG de Cruzamento: Contestação <-> Preposto */}
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] px-3 py-2">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E5DEC9] bg-white px-2 py-1 font-mono text-[10.5px] font-semibold text-[#1F191C]">
+                          <FileText
+                            className="h-3 w-3 text-[#6B1D33]"
+                            aria-hidden="true"
+                          />
+                          Contestação · fls. 14
+                        </span>
+
+                        <div
+                          aria-hidden="true"
+                          className="relative h-4 flex-1 overflow-hidden"
+                        >
+                          <svg
+                            viewBox="0 0 120 16"
+                            preserveAspectRatio="none"
+                            className="h-full w-full"
+                          >
+                            <line
+                              x1="0"
+                              y1="8"
+                              x2="120"
+                              y2="8"
+                              stroke="#DFC99B"
+                              strokeWidth="1.5"
+                              strokeDasharray="3 3"
+                            />
+                            {!reducedMotion && (
+                              <motion.line
+                                x1="0"
+                                y1="8"
+                                x2="120"
+                                y2="8"
+                                stroke="#B5893D"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeDasharray="24 96"
+                                animate={{ strokeDashoffset: [120, -24] }}
+                                transition={{
+                                  duration: 2.2,
+                                  repeat: Infinity,
+                                  ease: 'linear',
+                                }}
+                              />
+                            )}
+                          </svg>
+                        </div>
+
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DFC99B] bg-[#FBF5E6] px-2 py-1 font-mono text-[10.5px] font-semibold text-[#6B1D33]">
+                          <Scale className="h-3 w-3" aria-hidden="true" />
+                          Preposto · {formattedDemoTimestamp}
+                        </span>
+                      </div>
+
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6B1D33]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#6B1D33]">
                           <AlertTriangle className="h-3 w-3" />
                           Confissão Real · Preposto da Reclamada
                         </span>
                         <span className="font-mono text-[11px] text-[#6B5D62]">
-                          Contestação fls. 14 × S014
+                          Segmento S014
                         </span>
                       </div>
 
-                      <p className="text-xs leading-relaxed text-[#5A4D52]">
-                        A Contestação afirmou jornada rigorosamente até 18h00 com
-                        ponto eletrônico fiel. Em audiência, o Preposto admitiu
-                        trava sistêmica e fechamento posterior:
-                      </p>
-
+                      {/* Citação com marca-texto progressivo em JSX puro */}
                       <blockquote className="oitiva-quote-forensic text-xs italic leading-relaxed text-[#1F191C]">
-                        “O sistema de ponto travava às 18h00, mas o pessoal ficava
-                        fechando o caixa até 19h30 quase todo dia.”
+                        {PREPOSTO_QUOTE_PARTS.map((part, i) => {
+                          const lit =
+                            part.highlight && demoProgress >= part.threshold;
+                          return (
+                            <span
+                              key={i}
+                              className={
+                                lit
+                                  ? 'rounded bg-[#FBF0D1] px-0.5 font-semibold text-[#521426] transition-colors duration-300'
+                                  : 'transition-colors duration-300'
+                              }
+                            >
+                              {part.text}
+                            </span>
+                          );
+                        })}
                       </blockquote>
 
-                      {/* Barra de Onda Sonora Interativa */}
+                      {/* LiveWaveform Clicável */}
                       <div className="flex items-center gap-3 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] px-3 py-2.5">
                         <button
                           type="button"
-                          onClick={() => setIsPlayingDemoAudio((prev) => !prev)}
+                          onClick={() => {
+                            setIsAutoRotatePaused(true);
+                            setIsPlayingDemoAudio((prev) => !prev);
+                          }}
                           aria-label={
                             isPlayingDemoAudio
-                              ? 'Pausar trecho 14:22'
-                              : 'Ouvir trecho 14:22'
+                              ? 'Pausar prévia do áudio'
+                              : 'Reproduzir prévia do áudio'
                           }
                           className="oitiva-focus oitiva-press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#6B1D33] px-3 py-1.5 font-mono text-[11px] font-semibold text-white transition hover:bg-[#521426]"
                         >
@@ -259,76 +521,61 @@ export function LandingPage() {
                           ) : (
                             <Play className="h-3 w-3 fill-current" />
                           )}
-                          ▶ 14:22
+                          {formattedDemoTimestamp}
                         </button>
 
-                        <div
-                          aria-hidden="true"
-                          className="flex h-7 flex-1 items-center gap-1"
-                        >
-                          {DEMO_WAVE_BARS.map((height, idx) => (
-                            <motion.span
-                              key={idx}
-                              animate={
-                                isPlayingDemoAudio
-                                  ? {
-                                      scaleY: [0.45, 1.1, 0.55, 1, 0.5],
-                                    }
-                                  : { scaleY: 1 }
-                              }
-                              transition={
-                                isPlayingDemoAudio
-                                  ? {
-                                      repeat: Infinity,
-                                      duration: 0.9 + (idx % 4) * 0.15,
-                                      delay: idx * 0.04,
-                                      ease: 'easeInOut',
-                                    }
-                                  : { duration: 0.2 }
-                              }
-                              className={`flex-1 origin-center rounded-full ${
-                                isPlayingDemoAudio
-                                  ? 'bg-[#B5893D]'
-                                  : 'bg-[#D6C9B0]'
-                              }`}
-                              style={{ height: `${height}%` }}
-                            />
-                          ))}
-                        </div>
+                        <LiveWaveform
+                          variant="light"
+                          isPlaying={isPlayingDemoAudio}
+                          progress={demoProgress}
+                          onSeek={(ratio) => {
+                            setIsAutoRotatePaused(true);
+                            setDemoProgress(ratio);
+                          }}
+                          ariaLabel="Prévia interativa da onda sonora do depoimento"
+                        />
 
-                        <span className="font-mono text-[10.5px] text-[#5A4D52]">
-                          {isPlayingDemoAudio ? 'Ouvindo...' : '00:08'}
+                        <span className="font-mono text-[10.5px] tabular-nums text-[#5A4D52]">
+                          14:25
                         </span>
                       </div>
 
-                      {/* Botão de Conferência Humana com Pulso Esmeralda */}
+                      {/* Botão de Conferência Humana com spring e pulso dourado/esmeralda */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         <motion.button
                           type="button"
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => setDemoVerified((prev) => !prev)}
+                          whileTap={{ scale: 0.96 }}
+                          transition={{
+                            type: 'spring',
+                            stiffness: 420,
+                            damping: 22,
+                          }}
+                          onClick={() => {
+                            setIsAutoRotatePaused(true);
+                            setDemoVerified((prev) => !prev);
+                          }}
                           className={`oitiva-focus relative inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                             demoVerified
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 shadow-[0_0_0_4px_rgba(31,111,80,0.12)]'
-                              : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                              ? 'border-[#0F6B4A]/35 bg-[#ECFDF5] text-[#0F6B4A] shadow-[0_0_0_4px_rgba(15,107,74,0.12)]'
+                              : 'border-[#B5893D]/60 bg-[#FFFBEB] text-[#92400E] shadow-[0_0_0_3px_rgba(181,137,61,0.14)] hover:bg-[#FEF3C7]'
                           }`}
                         >
                           {demoVerified ? (
                             <>
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
-                              Conferida no áudio · ▶ 14:22
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#0F6B4A]" />
+                              Conferida por Advogado · 14:22
                             </>
                           ) : (
                             <>
                               <Play className="h-3 w-3 fill-current" />
-                              Ancorada no áudio — conferir ▶ 14:22
+                              Ancorada no áudio — conferir · 14:22
                             </>
                           )}
                         </motion.button>
 
                         <span className="text-[11px] text-[#6B5D62]">
                           {demoVerified
-                            ? 'Carimbo humano gravado!'
+                            ? 'Refletido na aba Caderno .docx!'
                             : 'Clique para simular a conferência'}
                         </span>
                       </div>
@@ -341,7 +588,7 @@ export function LandingPage() {
                         <p className="text-xs font-semibold text-[#1F191C]">
                           Confronto de Peso Probatório (CLT / CPC)
                         </p>
-                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-900 ring-1 ring-amber-300">
+                        <span className="rounded-full bg-[#FFFBEB] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#92400E] ring-1 ring-[#B5893D]/45">
                           Alerta: Informante (peso reduzido)
                         </span>
                       </div>
@@ -361,12 +608,12 @@ export function LandingPage() {
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                      <div className="rounded-xl border border-[#DFC99B] bg-[#FFFBEB]/70 p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-amber-900">
+                          <span className="text-xs font-semibold text-[#92400E]">
                             Informante da Reclamada (Contraditada)
                           </span>
-                          <span className="font-mono text-[10.5px] text-amber-900">
+                          <span className="font-mono text-[10.5px] text-[#92400E]">
                             ▶ 34:15
                           </span>
                         </div>
@@ -379,36 +626,58 @@ export function LandingPage() {
                   )}
 
                   {activeTab === 'docx' && (
-                    <div className="space-y-3 rounded-2xl border border-[#E5DEC9] bg-white p-4.5">
-                      <div className="flex items-center justify-between border-b border-[#EFEAE0] pb-2">
+                    <div className="space-y-3 rounded-2xl border border-[#E5DEC9] bg-white p-4.5 shadow-inner">
+                      {/* Mini-folha A4 realista */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEAE0] pb-2.5">
                         <span className="font-mono text-[10.5px] font-semibold text-[#6B1D33]">
                           CADERNO DE PROVA ORAL · ABNT A4
                         </span>
-                        <span className="rounded bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-800 ring-1 ring-rose-200">
-                          SEGREDO DE JUSTIÇA
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAutoRotatePaused(true);
+                            setDemoSecretJustice((v) => !v);
+                          }}
+                          className={`oitiva-focus cursor-pointer rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold ring-1 transition ${
+                            demoSecretJustice
+                              ? 'bg-[#FFF1F2] text-[#9F1239] ring-[#9F1239]/25'
+                              : 'bg-[#F7F4EE] text-[#5A4D52] ring-[#E5DEC9]'
+                          }`}
+                        >
+                          {demoSecretJustice
+                            ? 'SEGREDO DE JUSTIÇA: ATIVO'
+                            : 'SEGREDO DE JUSTIÇA: OFF'}
+                        </button>
                       </div>
-                      <div className="space-y-1.5 text-xs text-[#5A4D52]">
+
+                      <div className="rounded-xl border border-[#E5DEC9] bg-[#FDFBF7] p-3.5 text-xs text-[#3F3539]">
                         <p className="font-semibold text-[#1F191C]">
-                          1. Quadro de Supervisão Humana
+                          1. Supervisão Humana &amp; Citação (Recuo 4 cm ABNT)
                         </p>
-                        <p className="text-[11px]">
-                          • 4 de 5 citações conferidas manualmente no áudio; 1
-                          sinalizada com{' '}
-                          <span className="font-mono text-amber-800">
-                            [PENDENTE DE CONFERÊNCIA]
-                          </span>
-                          .
+                        <div className="mt-2 border-l-2 border-[#6B1D33]/40 pl-4 text-[11px] italic leading-relaxed text-[#1F191C]">
+                          “O sistema de ponto travava às 18h00, mas o pessoal
+                          ficava fechando o caixa até 19h30 quase todo dia.”
+                        </div>
+                        <p className="mt-2 font-mono text-[10.5px]">
+                          {demoVerified ? (
+                            <span className="font-semibold text-[#0F6B4A]">
+                              [CONFERIDA NO ÁUDIO POR ADVOGADO · 14:22]
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-[#92400E]">
+                              [PENDENTE DE CONFERÊNCIA NO ÁUDIO — REVISAR ANTES
+                              DE PROTOCOLAR]
+                            </span>
+                          )}
                         </p>
-                        <p className="pt-1 font-semibold text-[#1F191C]">
-                          2. Blocos prontos para colar nas Alegações Finais:
-                        </p>
-                        <p className="text-[11px]">
-                          Índice de Depoentes (peso probatório CLT/CPC),
-                          Contradições Peças × Áudio, Matriz de Teses e
-                          Incidentes Processuais.
-                        </p>
+                        {demoSecretJustice && (
+                          <p className="mt-2 border-t border-[#EFEAE0] pt-1.5 font-mono text-[9.5px] text-[#9F1239]">
+                            Rodapé Confidencial · Art. 189 CPC · Exportado sob
+                            auditoria nominal
+                          </p>
+                        )}
                       </div>
+
                       <div className="flex items-center gap-2 rounded-xl bg-[#F7F4EE] px-3 py-2 text-[11px] font-medium text-[#521426]">
                         <FileDown className="h-4 w-4 text-[#6B1D33]" />
                         Arquivo .docx nativo — abre direto no Microsoft Word e
@@ -423,10 +692,10 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Capacidades Forenses da Plataforma (6 pilares reais) */}
+      {/* Capacidades Forenses da Plataforma (6 pilares com stagger) */}
       <motion.section
         id="recursos"
-        variants={slideUpVariants}
+        variants={staggerContainerVariants}
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, amount: 0.12 }}
@@ -477,23 +746,25 @@ export function LandingPage() {
           ].map((cap) => {
             const Icon = cap.icon;
             return (
-              <SpotlightCard key={cap.title} className="p-6">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FBF5E6] text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="font-editorial mt-4 text-lg font-semibold text-[#1F191C]">
-                  {cap.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
-                  {cap.desc}
-                </p>
-              </SpotlightCard>
+              <motion.div key={cap.title} variants={slideUpVariants}>
+                <SpotlightCard className="group h-full p-6 transition-transform duration-200 hover:-translate-y-0.5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FBF5E6] text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B] transition group-hover:bg-[#6B1D33] group-hover:text-[#EAD09B]">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="font-editorial mt-4 text-lg font-semibold text-[#1F191C]">
+                    {cap.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
+                    {cap.desc}
+                  </p>
+                </SpotlightCard>
+              </motion.div>
             );
           })}
         </div>
       </motion.section>
 
-      {/* Como Funciona — 4 Passos */}
+      {/* Como Funciona — 4 Passos com Trilho Conectado Animado */}
       <section
         id="como-funciona"
         className="mx-auto max-w-7xl scroll-mt-16 px-4 py-14 sm:px-6 lg:px-10"
@@ -507,59 +778,224 @@ export function LandingPage() {
           </h2>
         </div>
 
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              step: '01',
-              icon: UploadCloud,
-              title: 'Suba Audiência + PDFs',
-              desc: 'Envie o vídeo/áudio (MP4, WebM, MP3, M4A, OGG) e anexe Inicial, Contestação e Saneamento. Sem robô na audiência.',
-            },
-            {
-              step: '02',
-              icon: Users,
-              title: 'Rotule Depoentes em 5s',
-              desc: 'Ouça uma amostra automática de 5 segundos de cada voz e atribua o papel jurídico (Juiz, Preposto, Testemunha, Informante).',
-            },
-            {
-              step: '03',
-              icon: Sparkles,
-              title: 'Cruze Provas & Confira',
-              desc: 'A IA mapeia contradições, confissões e matriz de teses com âncora exata. Ouça o trecho e marque como Conferida.',
-            },
-            {
-              step: '04',
-              icon: FileText,
-              title: 'Exporte Caderno .docx',
-              desc: 'Gere o Word formatado em A4 com carimbo de conferência humana, selo de Segredo de Justiça e citações prontas.',
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <SpotlightCard key={item.step} className="p-6">
-                <div className="flex items-center justify-between">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E]">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="font-mono text-xs font-bold text-[#B5893D]">
-                    {item.step}
-                  </span>
-                </div>
-                <h3 className="font-editorial mt-4 text-lg font-semibold text-[#1F191C]">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
-                  {item.desc}
-                </p>
-              </SpotlightCard>
-            );
-          })}
+        <div className="relative mt-8">
+          {/* Trilho horizontal dourado no desktop desenhado ao entrar na tela */}
+          <motion.div
+            aria-hidden="true"
+            initial={{ scaleX: 0 }}
+            whileInView={{ scaleX: 1 }}
+            viewport={{ once: true, amount: 0.4 }}
+            transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute top-11 right-12 left-12 hidden h-[2px] origin-left bg-gradient-to-r from-[#6B1D33]/35 via-[#B5893D] to-[#6B1D33]/35 lg:block"
+          />
+
+          <div className="relative grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                step: '01',
+                icon: UploadCloud,
+                title: 'Suba Audiência + PDFs',
+                desc: 'Envie o vídeo/áudio (MP4, WebM, MP3, M4A, OGG) e anexe Inicial, Contestação e Saneamento. Sem robô na audiência.',
+              },
+              {
+                step: '02',
+                icon: Users,
+                title: 'Rotule Depoentes em 5s',
+                desc: 'Ouça uma amostra automática de 5 segundos de cada voz e atribua o papel jurídico (Juiz, Preposto, Testemunha, Informante).',
+              },
+              {
+                step: '03',
+                icon: Sparkles,
+                title: 'Cruze Provas & Confira',
+                desc: 'A IA mapeia contradições, confissões e matriz de teses com âncora exata. Ouça o trecho e marque como Conferida.',
+              },
+              {
+                step: '04',
+                icon: FileText,
+                title: 'Exporte Caderno .docx',
+                desc: 'Gere o Word formatado em A4 com carimbo de conferência humana, selo de Segredo de Justiça e citações prontas.',
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <SpotlightCard
+                  key={item.step}
+                  className="p-6 transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#B5893D]/60"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B0F18] text-[#C99D4E] shadow-xs">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="font-mono text-xs font-bold text-[#B5893D]">
+                      {item.step}
+                    </span>
+                  </div>
+                  <h3 className="font-editorial mt-4 text-lg font-semibold text-[#1F191C]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#5A4D52]">
+                    {item.desc}
+                  </p>
+                </SpotlightCard>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Preços Híbridos com AnimatedTabs (1 linha limpa) + AnimatePresence */}
+      {/* Simulador Interativo de Audiências & Recomendação de Plano */}
+      <section
+        id="simulador"
+        className="mx-auto max-w-7xl scroll-mt-16 px-4 pb-14 sm:px-6 lg:px-10"
+      >
+        <div className="rounded-3xl border border-[#DFC99B] bg-white p-6 shadow-xs sm:p-8">
+          <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:items-center">
+            <div className="space-y-5 lg:col-span-7">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF6EB] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6B1D33] ring-1 ring-inset ring-[#DFC99B]">
+                  <Calculator className="h-3.5 w-3.5 text-[#B5893D]" />
+                  Simulador de Volume Forense
+                </span>
+                <h2 className="font-editorial mt-2 text-2xl font-semibold text-[#1F191C] sm:text-3xl">
+                  Calcule o plano ideal para a pauta do seu escritório
+                </h2>
+              </div>
+
+              {/* Slider tátil de audiências/mês */}
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <label
+                    htmlFor="landing-hearings-slider"
+                    className="font-semibold text-[#1F191C]"
+                  >
+                    Audiências por mês
+                  </label>
+                  <span className="rounded-lg bg-[#2B0F18] px-2.5 py-1 font-mono text-xs font-bold text-[#EAD09B]">
+                    <AnimatedNumber value={hearingsPerMonth} /> audiências/mês
+                  </span>
+                </div>
+                <input
+                  id="landing-hearings-slider"
+                  type="range"
+                  min={1}
+                  max={60}
+                  step={1}
+                  value={hearingsPerMonth}
+                  onChange={(e) => setHearingsPerMonth(Number(e.target.value))}
+                  className="mt-3 h-2 w-full cursor-pointer appearance-none rounded-full bg-[#EFEAE0] accent-[#6B1D33]"
+                />
+                <div className="mt-1 flex justify-between font-mono text-[10px] text-[#786B70]">
+                  <span>1</span>
+                  <span>15</span>
+                  <span>30</span>
+                  <span>45</span>
+                  <span>60</span>
+                </div>
+              </div>
+
+              {/* Chips de duração média */}
+              <div>
+                <span className="block text-xs font-semibold text-[#1F191C]">
+                  Duração média por audiência
+                </span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(
+                    [
+                      { min: 45, label: '45 min' },
+                      { min: 90, label: '1h30' },
+                      { min: 120, label: '2h' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.min}
+                      type="button"
+                      onClick={() => setAvgDurationMin(opt.min)}
+                      className={`oitiva-focus cursor-pointer rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                        avgDurationMin === opt.min
+                          ? 'bg-[#6B1D33] text-white shadow-xs'
+                          : 'border border-[#E5DEC9] bg-[#FAF8F4] text-[#5A4D52] hover:border-[#B5893D]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-[#786B70]">
+                * Estimativa baseada em 2,5h de revisão manual reduzidas para
+                ~20 min por hora de audiência.
+              </p>
+            </div>
+
+            {/* Painel de Resultado Dinâmico */}
+            <div className="rounded-2xl border border-[#3E1825] bg-[#2B0F18] p-6 text-white lg:col-span-5">
+              <div className="grid grid-cols-2 gap-3 border-b border-white/12 pb-4">
+                <div>
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#C99D4E]">
+                    Mídia / mês
+                  </p>
+                  <p className="mt-1 font-mono text-2xl font-bold text-white">
+                    <AnimatedNumber value={totalHoursPerMonth} format="hours" />
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#C99D4E]">
+                    Tempo poupado*
+                  </p>
+                  <p className="mt-1 font-mono text-2xl font-bold text-[#EAD09B]">
+                    <AnimatedNumber
+                      value={estimatedHoursSaved}
+                      format="hours"
+                      suffix="/mês"
+                    />
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#C7B5BC]">
+                  Opção Oitiva Recomendada
+                </p>
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-editorial text-xl font-semibold text-white">
+                    {recommendation.name}
+                  </p>
+                  <span className="font-mono text-lg font-bold text-[#E3C17A]">
+                    R$ {recommendation.priceBrl}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#D6C3C9]">
+                  {recommendation.billingSuffix} · média de{' '}
+                  <strong className="font-mono text-white">
+                    <AnimatedNumber
+                      value={recommendation.costPerHour}
+                      format="currency"
+                    />
+                    /hora
+                  </strong>
+                </p>
+                <p className="mt-2 text-xs text-[#E3D8DC]">
+                  {recommendation.reason}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSelectRecommendedPlan}
+                className="oitiva-focus-dark oitiva-press mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#C99D4E] px-4 py-2.5 text-xs font-semibold text-[#1F191C] transition hover:bg-[#D8AF63]"
+              >
+                Ver {recommendation.name} na grade abaixo
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Preços Híbridos com AnimatedTabs + AnimatePresence */}
       <section id="planos" className="border-y border-[#E5DEC9] bg-white py-16">
-        <div className="mx-auto max-w-7xl px-6 lg:px-10">
+        <div id="planos-grade" className="mx-auto max-w-7xl px-6 lg:px-10">
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B5893D]">
@@ -639,7 +1075,10 @@ export function LandingPage() {
 
                 {/* Escritório */}
                 <SpotlightCard
-                  selected
+                  selected={
+                    highlightedPlanKey === 'GROWTH' ||
+                    highlightedPlanKey === null
+                  }
                   className="flex flex-col justify-between p-6"
                 >
                   <div>
@@ -648,7 +1087,9 @@ export function LandingPage() {
                         Assinatura Mensal
                       </span>
                       <span className="rounded-full bg-[#B5893D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                        Mais Popular
+                        {highlightedPlanKey === 'GROWTH'
+                          ? 'Recomendado'
+                          : 'Mais Popular'}
                       </span>
                     </div>
                     <h3 className="font-editorial mt-3 text-2xl font-semibold text-[#1F191C]">
@@ -689,11 +1130,14 @@ export function LandingPage() {
                 {/* Banca */}
                 <SpotlightCard
                   variant="wine"
+                  selected={highlightedPlanKey === 'SCALE'}
                   className="flex flex-col justify-between p-6"
                 >
                   <div>
                     <span className="inline-flex rounded-full border border-[#C99D4E]/45 bg-[#C99D4E]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#EAD09B]">
-                      Alto Volume
+                      {highlightedPlanKey === 'SCALE'
+                        ? 'Recomendado pelo Simulador'
+                        : 'Alto Volume'}
                     </span>
                     <h3 className="font-editorial mt-3 text-2xl font-semibold text-white">
                       Banca
@@ -740,7 +1184,10 @@ export function LandingPage() {
                 className="mt-10 grid gap-6 lg:grid-cols-3"
               >
                 {/* Avulso 5h */}
-                <SpotlightCard className="flex flex-col justify-between bg-[#FAF8F4] p-6">
+                <SpotlightCard
+                  selected={highlightedPlanKey === 'PACK_5H'}
+                  className="flex flex-col justify-between bg-[#FAF8F4] p-6"
+                >
                   <div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#5A4D52] ring-1 ring-[#E5DEC9]">
                       <Clock className="h-3 w-3 text-[#B5893D]" />
@@ -785,7 +1232,10 @@ export function LandingPage() {
 
                 {/* Pacote 15h */}
                 <SpotlightCard
-                  selected
+                  selected={
+                    highlightedPlanKey === 'PACK_15H' ||
+                    highlightedPlanKey === null
+                  }
                   className="flex flex-col justify-between p-6"
                 >
                   <div>
@@ -885,45 +1335,49 @@ export function LandingPage() {
 
       {/* Faixa de Confiança & Sigilo */}
       <section className="mx-auto max-w-7xl px-6 py-14 lg:px-10">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-[#3E1825] bg-[#2B0F18] p-8 text-white md:flex-row md:items-center">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#C99D4E]">
-              <ShieldCheck className="h-4 w-4" />
-              Conformidade Jurídica &amp; LGPD
+        <div className="relative overflow-hidden rounded-3xl border border-[#3E1825] bg-[#2B0F18] p-8 text-white">
+          <AmbientAurora intensity="subtle" />
+          <div className="relative z-10 flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#C99D4E]">
+                <ShieldCheck className="h-4 w-4" />
+                Conformidade Jurídica &amp; LGPD
+              </div>
+              <h2 className="font-editorial mt-2 text-2xl font-semibold text-white">
+                Projetada para o sigilo profissional da advocacia brasileira
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-[#E3D8DC]">
+                ACL por processo em Segredo de Justiça (Art. 189 CPC), trilha de
+                auditoria, retenção efêmera de mídia no S3, Deepgram com{' '}
+                <code>mip_opt_out=true</code> e supervisão humana explícita em
+                cada citação exportada.
+              </p>
             </div>
-            <h2 className="font-editorial mt-2 text-2xl font-semibold text-white">
-              Projetada para o sigilo profissional da advocacia brasileira
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[#E3D8DC]">
-              ACL por processo em Segredo de Justiça (Art. 189 CPC), trilha de
-              auditoria, retenção efêmera de mídia no S3, Deepgram com{' '}
-              <code>mip_opt_out=true</code> e supervisão humana explícita em
-              cada citação.
-            </p>
+            <Link
+              to="/seguranca"
+              className="oitiva-focus-dark oitiva-press inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#C99D4E]/50 bg-white/10 px-4 py-2.5 text-xs font-semibold text-[#EAD09B] transition hover:bg-white/15"
+            >
+              Ler Política de Segurança &amp; Sigilo
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
-          <Link
-            to="/seguranca"
-            className="oitiva-focus-dark oitiva-press inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#C99D4E]/50 bg-[#C99D4E]/15 px-5 py-3 text-xs font-semibold text-[#EAD09B] transition hover:bg-[#C99D4E] hover:text-[#1F191C]"
-          >
-            <UserCheck className="h-4 w-4" />
-            Ler Política de Segurança &amp; Sigilo
-          </Link>
         </div>
       </section>
 
-      {/* Rodapé */}
+      {/* Footer */}
       <footer className="border-t border-[#E5DEC9] bg-white py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-[#5A4D52] sm:flex-row lg:px-10">
           <OitivaLogo variant="dark" size="sm" />
-          <div className="flex flex-wrap items-center gap-5">
-            <Link to="/seguranca" className="hover:text-[#6B1D33] hover:underline">
-              Segurança &amp; Sigilo (LGPD / OAB)
+          <p className="text-center">
+            Oitiva · Auditoria e Produção de Prova Oral · Ferramenta de apoio
+            técnico sujeita à revisão humana do advogado.
+          </p>
+          <div className="flex items-center gap-4">
+            <Link to="/seguranca" className="hover:text-[#6B1D33]">
+              Segurança &amp; LGPD
             </Link>
-            <Link to="/login" className="hover:text-[#6B1D33] hover:underline">
+            <Link to="/login" className="hover:text-[#6B1D33]">
               Entrar
-            </Link>
-            <Link to="/register" className="hover:text-[#6B1D33] hover:underline">
-              Criar conta
             </Link>
           </div>
         </div>

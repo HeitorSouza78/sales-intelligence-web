@@ -1,3 +1,5 @@
+export { AmbientAurora } from './AmbientAurora';
+export { AnimatedNumber, type AnimatedNumberFormat } from './AnimatedNumber';
 export { AnimatedTabs, type AnimatedTabItem } from './AnimatedTabs';
 export { StatusBadge, type OitivaBadgeStatus } from './Badge';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button';
@@ -15,6 +17,7 @@ export {
   Textarea,
 } from './FormField';
 export { InteractiveDropzone } from './InteractiveDropzone';
+export { LiveWaveform } from './LiveWaveform';
 export { Modal, type ModalProps, type ModalSize } from './Modal';
 export {
   fadeInVariants,

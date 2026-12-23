@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AudioLines,
   CheckCircle2,
@@ -10,7 +10,9 @@ import {
   Shield,
   ShieldCheck,
 } from 'lucide-react';
+import { AmbientAurora } from './ui/AmbientAurora';
 import { AnimatedTabs } from './ui/AnimatedTabs';
+import { LiveWaveform } from './ui/LiveWaveform';
 import { OitivaLogo } from './ui/OitivaLogo';
 
 interface AuthLayoutProps {
@@ -83,8 +85,7 @@ const SCENARIOS: PreviewScenario[] = [
   },
 ];
 
-const WAVE_BAR_HEIGHTS = [36, 64, 48, 88, 60, 96, 52, 78, 42, 86];
-const ROTATION_INTERVAL_MS = 5500;
+const ROTATION_INTERVAL_MS = 7000;
 
 export function AuthLayout({
   title,
@@ -93,17 +94,21 @@ export function AuthLayout({
   children,
   footer,
 }: AuthLayoutProps) {
+  const reducedMotion = useReducedMotion();
+  const asideRef = useRef<HTMLElement | null>(null);
   const [activeId, setActiveId] = useState<FeatureId>('contradiction');
   const [isPaused, setIsPaused] = useState(false);
+  const [waveProgress, setWaveProgress] = useState(0.38);
+
+  const handleAsideMouseMove = (e: MouseEvent<HTMLElement>) => {
+    if (reducedMotion || !asideRef.current) return;
+    const rect = asideRef.current.getBoundingClientRect();
+    asideRef.current.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    asideRef.current.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
 
   useEffect(() => {
-    if (isPaused) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
+    if (isPaused || reducedMotion) return;
 
     const ids: FeatureId[] = ['contradiction', 'speakers', 'docx'];
     const timer = window.setInterval(() => {
@@ -114,7 +119,15 @@ export function AuthLayout({
     }, ROTATION_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, reducedMotion]);
+
+  useEffect(() => {
+    if (isPaused || reducedMotion) return;
+    const timer = window.setInterval(() => {
+      setWaveProgress((prev) => (prev >= 0.96 ? 0.08 : prev + 0.025));
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [isPaused, reducedMotion]);
 
   const activeScenario =
     SCENARIOS.find((s) => s.id === activeId) ?? SCENARIOS[0];
@@ -129,15 +142,12 @@ export function AuthLayout({
   return (
     <div className="grid min-h-screen grid-cols-1 bg-[#F7F4EE] text-[#1F191C] md:grid-cols-[48%_52%] lg:grid-cols-[54%_46%]">
       {/* Painel Esquerdo Vinho Profundo */}
-      <aside className="relative hidden flex-col overflow-hidden border-r border-white/10 bg-[#2B0F18] px-8 py-8 text-white md:flex lg:px-12 lg:py-10 xl:px-14">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full bg-[#6B1D33]/50 blur-[120px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 bottom-0 h-80 w-80 rounded-full bg-[#C99D4E]/16 blur-[120px]"
-        />
+      <aside
+        ref={asideRef}
+        onMouseMove={handleAsideMouseMove}
+        className="relative hidden flex-col overflow-hidden border-r border-white/10 bg-[#2B0F18] px-8 py-8 text-white md:flex lg:px-12 lg:py-10 xl:px-14"
+      >
+        <AmbientAurora intensity="medium" />
 
         {/* Topo */}
         <div className="relative z-10 flex items-center justify-between gap-4">
@@ -243,11 +253,52 @@ export function AuthLayout({
                   </span>
                 </div>
 
-                <blockquote className="mt-3.5 rounded-r-xl border-l-[3px] border-[#C99D4E] bg-black/20 px-3.5 py-2.5 text-xs italic leading-relaxed text-[#F5EFE4]">
-                  {activeScenario.quote}
-                </blockquote>
+                {activeScenario.id === 'docx' ? (
+                  <div className="mt-3.5 rounded-xl border border-white/15 bg-white/[0.06] p-3.5 text-xs text-[#F5EFE4]">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2 font-mono text-[10px] text-[#EAD09B]">
+                      <span>ABNT A4 · RECUO 4 CM</span>
+                      <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-200">
+                        SEGREDO DE JUSTIÇA
+                      </span>
+                    </div>
+                    <p className="mt-2 border-l-2 border-[#C99D4E] pl-3 italic leading-relaxed">
+                      {activeScenario.quote}
+                    </p>
+                  </div>
+                ) : (
+                  <blockquote className="mt-3.5 rounded-r-xl border-l-[3px] border-[#C99D4E] bg-black/20 px-3.5 py-2.5 text-xs italic leading-relaxed text-[#F5EFE4]">
+                    {activeScenario.quote}
+                  </blockquote>
+                )}
 
-                <div className="mt-3.5 flex items-end justify-between gap-4">
+                {activeScenario.id === 'speakers' && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-[#C99D4E]/45 bg-[#C99D4E]/15 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#EAD09B]">
+                      Amostra 5s · 04:12–04:17
+                    </span>
+                    <span className="rounded-full border border-rose-400/35 bg-rose-500/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-rose-200">
+                      Sujeito a Confissão (CLT)
+                    </span>
+                  </div>
+                )}
+
+                <div className="mt-3.5 space-y-3">
+                  <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2">
+                    <LiveWaveform
+                      variant="dark"
+                      isPlaying={!isPaused}
+                      progress={waveProgress}
+                      onSeek={(ratio) => {
+                        setIsPaused(true);
+                        setWaveProgress(ratio);
+                      }}
+                      ariaLabel="Onda acústica demonstrativa da Oitiva"
+                    />
+                    <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-[#EAD09B]">
+                      {activeScenario.audioDuration}
+                    </span>
+                  </div>
+
                   <ul className="space-y-1.5">
                     {activeScenario.highlights.map((line) => (
                       <li
@@ -262,24 +313,6 @@ export function AuthLayout({
                       </li>
                     ))}
                   </ul>
-
-                  <div className="hidden shrink-0 flex-col items-end lg:flex">
-                    <span className="font-mono text-[10px] text-[#C99D4E]">
-                      {activeScenario.audioDuration}
-                    </span>
-                    <div
-                      aria-hidden="true"
-                      className="mt-1.5 flex h-7 items-center gap-0.5"
-                    >
-                      {WAVE_BAR_HEIGHTS.map((h, i) => (
-                        <span
-                          key={i}
-                          className="w-1 rounded-full bg-[#C99D4E]/75"
-                          style={{ height: `${h}%` }}
-                        />
-                      ))}
-                    </div>
-                  </div>
                 </div>
               </motion.div>
             </AnimatePresence>
@@ -293,8 +326,15 @@ export function AuthLayout({
         </div>
       </aside>
 
-      {/* Painel Direito — Papel Quente */}
-      <main className="relative flex flex-col items-center justify-center bg-[#F7F4EE] px-5 py-10 sm:px-8 lg:px-12">
+      {/* Painel Direito — Papel Quente com textura arquitetônica sutil */}
+      <main
+        className="relative flex flex-col items-center justify-center bg-[#F7F4EE] px-5 py-10 sm:px-8 lg:px-12"
+        style={{
+          backgroundImage:
+            'radial-gradient(rgba(107, 29, 51, 0.06) 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
+        }}
+      >
         <div key={mode} className="oitiva-fade-up w-full max-w-[430px]">
           <div className="mb-7 flex items-center justify-between md:hidden">
             <Link to="/">

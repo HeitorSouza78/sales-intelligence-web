@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
   ArrowUpRight,
+  Calculator,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Coins,
   CreditCard,
@@ -33,6 +37,7 @@ import {
   subscribeBillingStatus,
 } from '../services/billingCache';
 import {
+  AnimatedNumber,
   Button,
   Card,
   CardsGridSkeleton,
@@ -120,6 +125,8 @@ export function BillingPage() {
   const [portalLoading, setPortalLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [savingRetention, setSavingRetention] = useState(false);
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [simHoursNeeded, setSimHoursNeeded] = useState(18);
 
   const loadStatus = useCallback(async (force = true) => {
     setIsLoading(true);
@@ -494,22 +501,27 @@ export function BillingPage() {
               </span>
             </div>
             <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#EFEAE0]">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${monthlyPct}%` }}
+                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                className={`h-full rounded-full ${
                   monthlyPct >= 90
                     ? 'bg-rose-600'
                     : monthlyPct >= 75
                       ? 'bg-[#B5893D]'
                       : 'bg-[#6B1D33]'
                 }`}
-                style={{ width: `${monthlyPct}%` }}
               />
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A4D52]">
               <span>
                 Restantes no ciclo:{' '}
                 <strong className="font-mono text-[#1F191C]">
-                  {formatHoursAndMinutes(monthlyRemaining)}
+                  <AnimatedNumber
+                    value={monthlyRemaining / 60}
+                    format="hours"
+                  />
                 </strong>
               </span>
               <span>
@@ -528,7 +540,14 @@ export function BillingPage() {
               </p>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="font-mono text-3xl font-bold text-white">
-                  {formatHoursAndMinutes(creditBalance)}
+                  {creditBalance === 0 ? (
+                    '0 min'
+                  ) : (
+                    <AnimatedNumber
+                      value={creditBalance / 60}
+                      format="hours"
+                    />
+                  )}
                 </span>
                 <span className="text-xs text-[#D6C3C9]">disponíveis</span>
               </div>
@@ -552,6 +571,106 @@ export function BillingPage() {
           </div>
         </section>
       </div>
+
+      {/* Mini-Simulador Recolhível de Pacote / Upgrade */}
+      <Card padding="md">
+        <button
+          type="button"
+          onClick={() => setIsSimulatorOpen((v) => !v)}
+          aria-expanded={isSimulatorOpen}
+          className="oitiva-focus flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FBF6EB] text-[#6B1D33] ring-1 ring-[#DFC99B]">
+              <Calculator className="h-4 w-4 text-[#B5893D]" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold text-[#1F191C] sm:text-sm">
+                Calcular quantas horas meu escritório precisa
+              </p>
+              <p className="text-[11px] text-[#5A4D52]">
+                Compare Recarga +10h, Escritório (50h/mês) e Banca (150h/mês)
+                conforme sua pauta mensal.
+              </p>
+            </div>
+          </div>
+          {isSimulatorOpen ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-[#5A4D52]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-[#5A4D52]" />
+          )}
+        </button>
+
+        <AnimatePresence initial={false}>
+          {isSimulatorOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22 }}
+              className="overflow-hidden"
+            >
+              <div className="mt-4 grid gap-4 border-t border-[#EFEAE0] pt-4 sm:grid-cols-12 sm:items-center">
+                <div className="sm:col-span-7">
+                  <div className="flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="billing-hours-simulator"
+                      className="font-semibold text-[#1F191C]"
+                    >
+                      Volume mensal estimado de mídia
+                    </label>
+                    <span className="rounded-md bg-[#2B0F18] px-2 py-0.5 font-mono text-xs font-bold text-[#EAD09B]">
+                      <AnimatedNumber value={simHoursNeeded} format="hours" />
+                      /mês
+                    </span>
+                  </div>
+                  <input
+                    id="billing-hours-simulator"
+                    type="range"
+                    min={2}
+                    max={140}
+                    step={2}
+                    value={simHoursNeeded}
+                    onChange={(e) => setSimHoursNeeded(Number(e.target.value))}
+                    className="mt-2.5 h-2 w-full cursor-pointer appearance-none rounded-full bg-[#EFEAE0] accent-[#6B1D33]"
+                  />
+                  <div className="mt-1 flex justify-between font-mono text-[10px] text-[#786B70]">
+                    <span>2h</span>
+                    <span>15h</span>
+                    <span>50h</span>
+                    <span>100h</span>
+                    <span>140h</span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#DFC99B] bg-[#FAF8F4] p-3.5 sm:col-span-5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B5893D]">
+                    Sugestão para {simHoursNeeded}h/mês
+                  </p>
+                  <p className="font-editorial mt-0.5 text-base font-semibold text-[#1F191C]">
+                    {simHoursNeeded <= 10 && isActiveSubscriber
+                      ? 'Recarga Assinante +10h (R$ 79)'
+                      : simHoursNeeded <= 15
+                        ? 'Pacote 15h Pré-Pago (R$ 149)'
+                        : simHoursNeeded <= 50
+                          ? 'Plano Escritório · 50h/mês (R$ 247)'
+                          : 'Plano Banca · 150h/mês (R$ 597)'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#5A4D52]">
+                    {simHoursNeeded <= 10 && isActiveSubscriber
+                      ? 'Complemento ideal para picos pontuais sem mudar de plano.'
+                      : simHoursNeeded <= 15
+                        ? 'Validade de 12 meses sem renovação automática.'
+                        : simHoursNeeded <= 50
+                          ? 'Melhor custo por hora para pautas recorrentes de até 5 usuários.'
+                          : 'Cobertura de alto volume com modelo avançado de IA.'}
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </Card>
 
       {/* Seção A: Assinaturas Mensais (Escritório & Banca) */}
       <section className="space-y-4">
@@ -821,25 +940,34 @@ export function BillingPage() {
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${
                 status.observability.processingPaused
                   ? 'bg-rose-50 text-rose-800 ring-rose-300'
-                  : 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                  : 'bg-[#ECFDF5] text-[#0F6B4A] ring-[#0F6B4A]/25'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
+              {!status.observability.processingPaused && (
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0F6B4A] opacity-60 motion-reduce:animate-none" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#0F6B4A]" />
+                </span>
+              )}
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               {status.observability.processingPaused
                 ? 'Kill-Switch: Pausado'
                 : 'Processamento IA Ativo'}
             </span>
           </div>
 
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            <div className="min-w-0 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
               <p className="text-[11px] font-medium text-[#5A4D52]">
                 Custo estimado IA no ciclo
               </p>
               <p className="mt-1 font-mono text-xl font-bold text-[#1F191C]">
-                {formatBrl(status.observability.cycleCostBrlCents)}
+                <AnimatedNumber
+                  value={status.observability.cycleCostBrlCents / 100}
+                  format="currency"
+                />
               </p>
-              <p className="mt-0.5 text-[11px] text-[#5A4D52]">
+              <p className="mt-1 text-[11px] leading-relaxed text-[#5A4D52]">
                 Teto de segurança:{' '}
                 {formatBrl(status.observability.costCapBrlCents)} (
                 {progressPercent(
@@ -850,19 +978,22 @@ export function BillingPage() {
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
+            <div className="min-w-0 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
               <p className="text-[11px] font-medium text-[#5A4D52]">
                 Guardrails Anti-Alucinação
               </p>
               <p className="mt-1 font-mono text-xl font-bold text-[#1F191C]">
-                {status.observability.totalDiscardedUnverifiedPromises}
+                <AnimatedNumber
+                  value={status.observability.totalDiscardedUnverifiedPromises}
+                  format="integer"
+                />
               </p>
-              <p className="mt-0.5 text-[11px] text-[#5A4D52]">
+              <p className="mt-1 break-words text-[11px] leading-relaxed text-[#5A4D52]">
                 citações não ancoradas descartadas automaticamente
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
+            <div className="min-w-0 rounded-xl border border-[#EFEAE0] bg-[#FAF8F4] p-4">
               <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5A4D52]">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#1F6F50]" />
                 Retenção padrão de mídia (LGPD)

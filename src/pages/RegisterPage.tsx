@@ -3,6 +3,8 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
+  CheckCircle2,
+  Circle,
   Eye,
   EyeOff,
   Loader2,
@@ -358,6 +360,32 @@ export function RegisterPage() {
               Use de 8 a 128 caracteres, combinando ao menos 1 letra e 1 número.
             </span>
           </FieldHint>
+          <div
+            aria-label="Requisitos da senha"
+            className="mt-2 flex flex-wrap gap-1.5"
+          >
+            {[
+              { ok: password.length >= 8, label: '8+ caracteres' },
+              { ok: /[A-Za-z]/.test(password), label: '1 letra' },
+              { ok: /\d/.test(password), label: '1 número' },
+            ].map((req) => (
+              <span
+                key={req.label}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                  req.ok
+                    ? 'bg-[#ECFDF5] text-[#0F6B4A] ring-1 ring-inset ring-[#0F6B4A]/25'
+                    : 'bg-[#F7F4EE] text-[#786B70] ring-1 ring-inset ring-[#E5DEC9]'
+                }`}
+              >
+                {req.ok ? (
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Circle className="h-3 w-3 opacity-60" aria-hidden="true" />
+                )}
+                {req.label}
+              </span>
+            ))}
+          </div>
           <FieldError id="register-password-error" message={passwordError} />
         </div>
 
